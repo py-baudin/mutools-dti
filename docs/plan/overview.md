@@ -299,7 +299,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker` |
 | D12 | RPBM on dataset 2 | not run |
 | D13 | registration on dataset 2 | not in this plan |
-| D14 | NaN on disk | `nan_as=-1` |
+| D14 | NaN on disk | `nan_as=-1` until parity; then (user, 2026-11-23) NaN no longer coded as -1: invalid voxels in a separate mask file (Phase 8, with D18) |
 | D15 | tomio version | `tomio>=0.2` from the repo; Phase 10 may need branch `elastix-next` |
 | D16 | logging | `logging` in library code, `print` only in toolbox wrappers |
 | D17 | data model | `DwiSeries` per protocol (§3.1) |

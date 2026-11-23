@@ -76,6 +76,7 @@ commit; the commit message names the step.
 - B6 weighted-mean normalisation: todo
 - Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo
+- D14 NaN as -1 replaced by a separate mask file: todo
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)
 - Input format and scan subset: blocked (waiting for the data from the user)
