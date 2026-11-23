@@ -57,3 +57,16 @@ in the mask, NaN count). Reference before any fix: `p8\0-ref` (code at `v2.0.dev
   `p8\1-B1`: `dti_fit` 45/45 identical, `dti_dofs` 395/401: only `tm100` and `tm200` `pair{1,2,3}_idir02_ffmap`
   change (voxels saturated in `idir01`, before 0, now computed; max abs diff 0.36). Medians unchanged
   (`_ffmap` is not used downstream).
+- **B3 (2026-11-23)**: R2* median-filtered once (3×3×3) in `dofs_b0`; `r2star_unfiltered` is now the raw
+  fwqpbo map (not used downstream). `p8\3-B3` vs `p8\2-B2`: `_b0_r2star` and every water map / weight /
+  tensor map change. Medians: FA +0.0006 to +0.0017, MD/RD −0.1 % to −0.2 %, wmean +1.3 % to +4.5 %.
+  The `wmean NaN` counts (31/14/4/15 → 0) are not a B3 effect: they were voxels with a finite `_wmap_mean` but a
+  NaN `_wmap_weighted_mean` (NaN weights of the 99th-percentile normalisation, B6); the new R2* moves them
+  away by chance. To be handled with B6 in phase 10a.
+
+| snapshot | protocol | FA | MD | RD | wmean | wmean NaN |
+|---|---|---|---|---|---|---|
+| 3-B3 | tm100 | 0.29292 | 1.4262 | 1.2133 | 389.19 | 0 |
+| 3-B3 | tm200 | 0.31404 | 1.3378 | 1.1043 | 308.04 | 0 |
+| 3-B3 | tm300 | 0.33551 | 1.288 | 1.0465 | 284.67 | 0 |
+| 3-B3 | tm400 | 0.343 | 1.2455 | 1.0057 | 266.71 | 0 |

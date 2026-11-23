@@ -76,7 +76,7 @@ commit; the commit message names the step.
 ## Phase 8 — [Post-parity fixes](phase-8.md)
 - B1 geometry: done (2026-11-23), values identical, geometry only
 - B2 mask overwrite: done (2026-11-23), only 6 `_ffmap` maps change
-- B3 R2* double filter: todo
+- B3 R2* double filter: done (2026-11-23), FA +0.001, wmean +1 to 5 %
 - B4 in-place NaNs: todo
 - B5/D9 `valid_voxels`: todo
 - B6 weighted-mean normalisation: moved to phase 10a (DOFS weighted averaging revised, user)

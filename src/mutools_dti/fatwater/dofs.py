@@ -57,10 +57,8 @@ def dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
         return_arguments=["wmap", "fmap", "b0map", "r2star", "resids"],
         **opts,
     )
-    # median-filter R2* to prevent artifacts
-    # PARITY (B3): filtered twice (duplicated block in the old code)
-    r2star = ndimage.median_filter(r2star, 3)
-    r2star_unfiltered = r2star.copy()
+    # median-filter R2* to prevent artifacts (B3: the old code filtered twice)
+    r2star_unfiltered = r2star
     r2star = ndimage.median_filter(r2star, 3)
     return {
         "wmap": wmap,
