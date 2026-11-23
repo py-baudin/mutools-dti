@@ -15,9 +15,9 @@ commit; the commit message names the step.
 - `DATA_ROOT\parity\compare_outputs.py`: done (2026-11-23)
 - Baseline `dwi`, `dti_denoised`: done (2026-11-23)
 - Baseline `dti_dofs`, `dti_fit` (from `work/` `dti_registered`): done (2026-11-23)
-- Baseline `dti_rpbm` (seed 0): todo
-- Baseline `~noreg` (`dti_dofs`, `dti_fit`): todo
-- `make_baseline.md` (commands, pip freeze, timings): todo
+- Baseline `dti_rpbm` (seed 0): dropped (moved to phase 6, user)
+- Baseline `~noreg` (`dti_dofs`, `dti_fit`): done (2026-11-23)
+- `make_baseline.md` (commands, pip freeze, timings): done (2026-11-23)
 
 ## Phase 1 — [Skeleton and foundations](phase-1.md)
 - Unused code deleted (D4, D5): todo
@@ -55,6 +55,7 @@ commit; the commit message names the step.
 - Parity `dti_fit`: todo
 
 ## Phase 6 — [RPBM and ROI](phase-6.md)
+- Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): todo
 - `rpbm.py` (seed) + tests: todo
 - `pipeline.roi`: todo
 - Parity `dti_rpbm`, `roi_dti`: todo

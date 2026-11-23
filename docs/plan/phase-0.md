@@ -71,3 +71,10 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   `mutools-dti` reproduces both targets exactly (401/401, 45/45 at `rtol=1e-9`), so parity for phases 4–5 can
   use strict tolerances. `compare_outputs.py` now forces UTF-8 stdout (crashed on `≠` when redirected on
   Windows). machines `-d path=` rejects absolute Windows paths: use a relative workdir.
+- 2026-11-23 (user): baseline `dti_rpbm` moved to phase 6 (details there).
+- 2026-11-23: baseline `~noreg`: fake `dti_registered~noreg` = the 168 `dwi_ste_*_idirNN` volumes and
+  `metadata.yml` of baseline `dti_denoised` + the 13 `saturation_mask_*` of baseline `dwi` (what old
+  `dti-register` writes, with an identity transform; no `transform.yml`, DOFS does not read it). Old
+  `dti-dofs`/`dti-tensor` on `<ID>~noreg` (machines branch): 52 s / 401 files, 24 s / 45 files. Sanity check vs
+  registered `dti_fit`: differs as expected (masks, 6–10k NaN mismatches per MD map), MD distributions
+  close (p95 1.99 vs 1.95 at tm100). `make_baseline.md` completed (commands for all targets, runs table).
