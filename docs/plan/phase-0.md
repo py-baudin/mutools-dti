@@ -28,3 +28,7 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   scipy 1.17.1 → 1.18.1, numba 0.64.0 → 0.68.1, SimpleITK 2.5.6 → 2.5.8, pydicom 3.0.1 → 3.0.2.
 - 2026-11-23: existing test `test_utils.py::test_nanodb_class` fails in both envs (`NanoDB.first()` has no
   `unique` argument): pre-existing, left as is; `NanoDB` is replaced by `catalog.py` in phase 1.
+- 2026-11-23 (user): env `mutools-dti` pins numpy 2.1.3, scipy 1.17.1, numba 0.64.0 (llvmlite 0.46.0),
+  SimpleITK 2.5.6 to match env `mutools` until parity (phase 7), so library drift cannot mask or mimic code
+  deviations; upgrade after parity. `pip check` clean. Not pinned (no numerical role): pandas 3.1.1,
+  matplotlib 3.11.2, pydicom 3.0.2, nibabel 5.5.0.
