@@ -260,8 +260,9 @@ One file per phase:
 - [Phase 6 — RPBM and ROI](phase-6.md)
 - [Phase 7 — Switches and end-to-end parity without registration](phase-7.md)
 - [Phase 8 — Post-parity fixes](phase-8.md)
-- [Phase 9 — Dataset 2 (mouse) — starts when the user provides the data](phase-9.md)
+- [Phase 9 — Dataset 2 (mouse)](phase-9.md)
 - [Phase 10 — Registration with tomio](phase-10.md)
+- [Phase 10a — Rationalization and improvements (user, 2026-11-23; no radically new methods)](phase-10a.md)
 - [Phase 10b — Replace fwqpbo](phase-10b.md)
 - [Phase 11 — Cleanup and release](phase-11.md)
 
@@ -295,8 +296,8 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D7 | output names for dataset 1 | identical to the old ones until D18 is decided |
 | D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (§3.3): machines variable input `@ma.input("input", [targets...], default=<today's input>, handler=...)` (checked in Phase 1); the output target does not record the choice: use `--branch` (or `-o`) for a non-default input |
 | D9 | `invalid_voxels` (holds valid voxels) | kept until Phase 8, then renamed `valid_voxels` |
-| D10 | dataset 2 | subset of scans; input format decided at Phase 9 (DICOM export or tomio Bruker module) |
-| D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker` |
+| D10 | dataset 2 | subset of scans (2026-11-23: scans 21, 23, 22); input format: tomio Bruker module (user, 2026-11-23) |
+| D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker`; 2026-11-23 (user): dataset 2 read from ParaVision files only (tomio Bruker module), scan selector `--scans`/`--match`; the DICOM export has no diffusion tags (phase 9) |
 | D12 | RPBM on dataset 2 | not run |
 | D13 | registration on dataset 2 | not in this plan |
 | D14 | NaN on disk | `nan_as=-1` until parity; then (user, 2026-11-23) NaN no longer coded as -1: invalid voxels in a separate mask file (Phase 8, with D18) |

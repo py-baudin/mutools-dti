@@ -80,7 +80,8 @@ commit; the commit message names the step.
 - D14 NaN as -1 replaced by a separate mask file: todo
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)
-- Input format and scan subset: blocked (waiting for the data from the user)
+- Input format and scan subset: done (2026-11-23): ParaVision via a tomio Bruker module, scans 21/23/22, `--scans`/`--match` selector
+- tomio Bruker module (`2dseq`, `visu_pars`, `method`) + tests in tomio: todo
 - Reader + dummy-data test: todo
 - `dti-process --no-dofs --no-register` on the subset: todo
 - Sanity checks + results note: todo
@@ -89,6 +90,10 @@ commit; the commit message names the step.
 - `registration.py`, `dti-register`: todo
 - `dti-regmaskSNR` rewritten: todo
 - Validation vs old registration; `register=True` default: todo
+
+## Phase 10a — [Rationalization and improvements](phase-10a.md)
+- Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: todo
+- Accepted items implemented (one commit each, before/after checks): todo
 
 ## Phase 10b — [Replace fwqpbo](phase-10b.md)
 - Method chosen with the user (new, not `~ndixon`): todo
