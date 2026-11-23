@@ -33,12 +33,21 @@ default_handler = ma.MultiHandler()
 
 @default_handler.loader("volumes", ext=VOL_EXTS)
 def load_volume(file):
-    return tomio.read_volume(file, nan_as=NAN_AS, as_complex=True)
+    vol = tomio.read_volume(file, as_complex=True)
+    if np.issubdtype(vol.dtype, np.floating):
+        # PARITY: as the old reader (mutools.io): float values close to -1 -> NaN; complex data unchanged
+        # (a complex NaN comes back as -1+0j; magnitude 1 with phase pi has a real part of exactly -1)
+        vol[np.isclose(vol, NAN_AS)] = np.nan
+    return vol
 
 
 @default_handler.saver("volumes", ext=".mha")
 def save_volume(file, vol):
-    tomio.write_volume(file, tomio.asvolume(vol), nan_as=NAN_AS)
+    vol = tomio.asvolume(vol)
+    if np.issubdtype(vol.dtype, np.inexact) and not np.all(np.isfinite(vol)):
+        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and ±inf) as -1
+        vol = tomio.Volume(np.where(np.isfinite(vol), vol, np.nan), **vol.header)
+    tomio.write_volume(file, vol, nan_as=NAN_AS)
 
 
 # info (yaml)

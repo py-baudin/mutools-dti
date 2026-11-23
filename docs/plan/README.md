@@ -38,9 +38,9 @@ commit; the commit message names the step.
 - Parity `dwi`: done (2026-11-23)
 
 ## Phase 3 — [Denoise](phase-3.md)
-- `denoise.py` + tests: todo
-- `pipeline.denoise`: todo
-- Parity `dti_denoised`: todo
+- `denoise.py` + tests: done (2026-11-23)
+- `pipeline.denoise`: done (2026-11-23)
+- Parity `dti_denoised`: done (2026-11-23)
 
 ## Phase 4 — [DOFS](phase-4.md)
 - `fatwater/fatmodel.py`, `fatwater/dualecho.py` + tests: todo

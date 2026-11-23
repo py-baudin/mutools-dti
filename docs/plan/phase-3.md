@@ -29,3 +29,28 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   measured in the Phase 0 denoise baseline.
 - 2026-11-23: env `mutools-dti` (Pillow unpinned) breaks the old `imageutils.volumes_overview`
   (`Image.fromarray(..., mode="L")` on int8): to handle in `plot.py` (Phase 1).
+- 2026-11-23: step 1 done. `denoise.py`: `foreground_mask`, `noise_estimation(volumes, spacing=...)` (spacing
+  explicit instead of `getattr(volumes[0], "spacing")`), `compute_pca`, `rician_correction`,
+  `lpca_denoising`, vectorized `lpca_patches` (design above). Same numerics; `noise_estimation` output
+  bit-identical to `mutools.noise.lpca`. Memory: ~300 MB of patch arrays per group (96x96x9, 7 images).
+- 2026-11-23: step 2 done. `pipeline.denoise(series_list, coeff)`: per protocol and readout
+  (`DwiSeries.groupby("readout")`, b-min image first via `bmin()`), names `<protocol>_ro<readout>_<map>`
+  (D23, no name parsing); returns denoised series, maps, overview images. Program `dti-denoise` (`--coeff`);
+  saturation masks not written in `dti_denoised` (old layout).
+- 2026-11-23: handler, two PARITY rules of the old `mutools.io` found while running the stage:
+  (1) reading: `nan_as` only on float data, with `isclose(v, -1)`; complex data unchanged. tomio's reader
+  turned 162 complex `dwi` voxels into NaN (magnitude 1, phase pi: real part exactly -1), which made `eigh`
+  fail; a complex NaN thus comes back as -1+0j, as before. (2) writing: ±inf written as -1 too
+  (`mSNR_b0 = |S| / sqrt(sigma2)` where sigma2 = 0).
+- 2026-11-23: step 3 done. `tests/test_denoise.py`: 6 tests (sigma recovered within 10 % for Gaussian and
+  Rician noise; foreground mask; vectorized patch stage vs a per-patch loop reference, rtol 1e-12; LPCA
+  reduces the RMS error by > 40 % on a phantom, real and complex).
+- 2026-11-23: step 4, parity `dti_denoised` (input: baseline `dwi`): **289/313** pass at rtol 1e-9; all
+  image/sigma2/mSNR volumes max rel diff ≤ 2.5e-15, `metadata.yml` equal (`--extra-keys protocol,satmask`).
+  **Deviation accepted**: the 24 `_mask` volumes have identical values but the old ones were written without
+  geometry (spacing 1, origin 0: `foreground_mask` returned a plain array, same bug class as B1); the new
+  ones have the image geometry. PNG files present with the same names (contents not compared).
+  Wall time 6 min 14 s, but the machine was ~7x slower than at the Phase 0 measurement: same-process
+  comparison on one group: noise estimation old 2.9-5.1 s = new; patch stage old 18-28 s, new 4.5-4.8 s.
+- Phase 3 done: 32 unit tests pass.
+

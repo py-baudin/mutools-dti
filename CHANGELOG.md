@@ -15,11 +15,16 @@ the rewrite reaches parity.
 - Label files shipped in `toolbox/label_files/` (`toolbox/labels.py`).
 - Unit tests in `tests/` (synthetic data only).
 - `dti-parse --source auto|aim`; readers in `readers/` (Siemens AIM STE); `bmatrix.py`.
+- `dti-denoise` on `DwiSeries` (`denoise.py`: port of the LPCA of `mutools.noise.lpca`, patch stage
+  vectorized: ~5x faster, same results to 1e-15).
 
 ### Changed
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
   matplotlib, pillow, pyyaml. `mutools` is only needed by the temporary extra `fwqpbo`.
 - `Formatter` accepts formats with literal text after the last field.
+
+### Fixed
+- `dti_denoised/*_mask` volumes are written with the image geometry (were spacing 1, origin 0).
 
 ### Removed
 - `dti-parse --which` (only STE was implemented).

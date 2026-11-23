@@ -11,7 +11,8 @@ GEOM = dict(spacing=(2.0, 2.0, 9.0), origin=(1.0, 2.0, 3.0))
 def make_series(name, mixtime, n=3, shape=(4, 5, 2)):
     rng = np.random.default_rng(mixtime)
     signal = rng.random(shape + (n,)) + 1j * rng.random(shape + (n,))
-    signal[0, 0, 0, 1] = np.nan  # NaN in a complex volume
+    signal[0, 0, 0, 1] = np.nan  # NaN in a complex volume: comes back as -1 (PARITY, old reader)
+    signal[0, 1, 0, 1] = -1 - 1.2246468e-16j  # magnitude 1, phase pi: real part exactly -1, kept
     satmask = np.zeros(shape + (n,), bool)
     satmask[1, 1, 1, 0] = True  # only image 0 has saturated voxels
     # opaque image names (D23): nothing is parsed from them
@@ -58,8 +59,11 @@ def test_handler_roundtrip(tmp_path):
         assert new.table == {name: {**ref.params, **row} for name, row in ref.table.items()}
         assert new.params["mixtime"] == ref.params["mixtime"] and new.params["type"] == "STE"
         assert new.signal.dtype == complex
-        assert np.array_equal(np.isnan(new.signal), np.isnan(ref.signal))
-        assert np.allclose(new.signal, ref.signal, equal_nan=True)
+        assert not np.isnan(new.signal).any()
+        assert new.signal[0, 0, 0, 1] == -1
+        assert new.signal[0, 1, 0, 1] == ref.signal[0, 1, 0, 1]
+        finite = ~np.isnan(ref.signal)
+        assert np.array_equal(new.signal[finite], ref.signal[finite])
         assert np.array_equal(new.satmask, ref.satmask)
         assert new.signal.spacing == GEOM["spacing"] and new.signal.origin == GEOM["origin"]
 
