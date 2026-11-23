@@ -9,6 +9,10 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 2. Short user README (install, programs and switches; limited doc), CHANGELOG; version decided by the user.
 3. (moved to phase 10a, 2026-11-23: per-voxel tensor solver (B8), RPBM vectorization)
 4. `grep -r mutools src tests pyproject.toml` is empty.
+5. CLI refactor (moved here from phase 7, user 2026-11-23): program set and options reviewed, `dti-process`
+   with the switches of `pipeline.run` (overview §3.3; one machine with several outputs if machines allows it
+   by then, else a MetaMachine); then `dti-process --no-register` on dataset 1 vs the `~noreg` baseline
+   (phase 7 step 2, done meanwhile with the step programs) and on the mouse data (phase 9 step 4).
 
 ## Decisions and measurements
 

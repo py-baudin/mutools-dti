@@ -10,12 +10,7 @@ commit; the commit message names the step.
 
 ## Next (2026-11-23)
 - Phase 9 done. Next phase: 10 (registration with tomio) or 8 (post-parity fixes) after the parity.
-- Running: new `dti-rpbm --seed 0` (phase 6 step 4) from the baseline `dti_fit` / `dti_denoised` copied into
-  `new\<ID>\`, log `parity\baseline_logs\dti-rpbm_new.log`, started ~18:30 (~90 min, slower while other
-  runs share the CPU). Then `compare_outputs.py baseline/<ID>/dti_rpbm new/<ID>/dti_rpbm`, then phase 7
-  "Parity reached" (ask about tag `v2.0.dev1`). Note: the rpbm parity uses the baseline `dti_fit` (old CG);
-  the new per-voxel fit gives the same `dti_fit` to 1e-11 (`dti_fit~lm`).
-- `dti-process` blocked on multi-output machines (phase 7).
+- Phase 7 "Parity reached": tag `v2.0.dev1` to ask. Then phase 8. `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
 ## Phase 0 — [Setup and baseline](phase-0.md)
@@ -68,15 +63,15 @@ commit; the commit message names the step.
 - Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): done (2026-11-23), 1 h 30 min
 - `rpbm.py` (seed) + tests: done (2026-11-23)
 - `pipeline.roi`: done (2026-11-23)
-- Parity `dti_rpbm`, `roi_dti`: `roi_dti` done (2026-11-23); `dti_rpbm` waits for the baseline
+- Parity `dti_rpbm`, `roi_dti`: done (2026-11-23); `dti_rpbm` values identical, geometry added (B1)
 
 ## Phase 7 — [Switches, end-to-end parity without registration](phase-7.md)
 - `pipeline.run` (switches) + smoke test: done (2026-11-23)
-- `dti-process`: blocked (on multi-output machines, user)
+- `dti-process`: moved to phase 11 (CLI refactor, user, 2026-11-23)
 - `--input` on step programs: done (2026-11-23)
-- End-to-end `--no-register` vs `~noreg` baseline: done with the step programs (2026-11-23); rerun with `dti-process` when it exists
+- End-to-end `--no-register` vs `~noreg` baseline: done with the step programs (2026-11-23); `dti-process` run in phase 11
 - `--no-denoise`, `--no-dofs` runs checked: done with the step programs (2026-11-23)
-- Parity reached: todo (waits for the `dti_rpbm` parity, phase 6; tag `v2.0.dev1` to ask)
+- Parity reached: done (2026-11-23), all steps without registration; tag `v2.0.dev1`: to ask
 
 ## Phase 8 — [Post-parity fixes](phase-8.md)
 - B1 geometry: todo
@@ -116,3 +111,4 @@ commit; the commit message names the step.
 - Final unused-code pass: todo
 - Short user README, CHANGELOG (version decided by the user): todo
 - `grep mutools` clean: todo
+- CLI refactor, incl. `dti-process` (moved from phase 7; multi-output machines): todo

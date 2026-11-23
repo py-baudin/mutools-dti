@@ -9,6 +9,8 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 3. Also run `--no-denoise` and `--no-dofs` once (no reference: checks they run and give plausible maps).
 4. **Parity reached**; tag `v2.0.dev1` (ask).
 
+`dti-process` (steps 1–2) moved to phase 11, CLI refactor (user, 2026-11-23).
+
 ## Decisions and measurements
 
 - 2026-11-23: machines (1.4.dev14) allows one output per machine; only a `MetaMachine` writes several
@@ -57,3 +59,6 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 
   No denoise: same medians, ~45% of the valid voxels (noisier DOFS → more NaN). No DOFS: MD ~20% lower
   and more voxels (fat not suppressed: low diffusivity, subcutaneous fat in the foreground). Plausible.
+- 2026-11-23: **parity reached** without registration: `dwi`, `dti_denoised`, `dti_dofs`, `dti_fit`, `roi_dti`,
+  `dti_rpbm` (phase 6: values identical, geometry added), end-to-end `~noreg` with the step programs. `dti-process`
+  moved to phase 11 (CLI refactor, user).

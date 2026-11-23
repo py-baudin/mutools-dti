@@ -54,3 +54,8 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   empty uint8 (the `work\` one is the user's drawn segmentation, uint16); `labels.txt` same entries, only
   "Clear Label" VIS/MSH flags `0 0` (as in the shipped file) instead of `1 1` (old mutools writer). Note:
   `--index` sets the output target name, not the label index.
+- 2026-11-23: **parity `dti_rpbm`** (step 4): new `dti-rpbm --seed 0` (102 min, dictionary generated) from the
+  baseline `dti_fit` / `dti_denoised` copied into `new\<ID>\` vs baseline (old code, seed 0): all 16 RPBM
+  maps and the 3 masks **identical** (max abs diff 0, same NaN masks), `metadata.yml` equal. Only difference:
+  geometry: old (1, 1, 1) spacing, zero origin (B1); new spacing (2, 2, 9) and origin of the RD maps, as
+  decided above. Report `DATA_ROOT\parity\baseline_logs\cmp_rpbm.md`.
