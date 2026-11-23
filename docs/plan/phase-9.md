@@ -153,3 +153,37 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
     --scans 21,23,22`): 2 s, `new\mou004.20261118\dwi` = 42 volumes (96, 96, 5) + `metadata.yml`.
   - Dependency: needs tomio with `tomio.bruker` (branch `bruker`, not released; `tomio>=0.2` in pyproject
     unchanged until a tomio release, D15).
+- 2026-11-23: **run on the subset** (step 4; `dti-process` blocked, step programs instead):
+  `-d path=new dti-denoise mou004.20261118` (57 s), then `dti-tensor mou004.20261118 --input dti_denoised
+  --mask otsu` (3 s). Two problems found and fixed (user: "do the vectorized fit and the Otsu mask"):
+  - **B8 bites**: the global CG tensor fit (kept for parity) did not converge: on scan 21, 8 052 tissue
+    voxels, cost 15.1761 → 15.1758 in 1 000 iterations, scipy default `maxiter` = 200 × 7 × voxels (~11 M):
+    endless run. Replaced by a per-voxel Levenberg-Marquardt, vectorized over voxels (`tensor._fit_lm`:
+    batched 7×7 solves, Marquardt scaling, per-voxel stop on relative cost decrease < 1e-10, `maxiter`
+    100). Moved here from phase 10a (the `dti_fit` parity was already passed). Dataset 1 rerun
+    (`dti_fit~lm`, 9.5 s) vs baseline: 41/45 pass `--p99 1e-4`, maps (MD, FA, RD, e1–e3, S0) equal to
+    ≤ 5e-11 rel, masks / valid voxels identical; the 4 `resids` fail only on relative difference of values
+    at machine precision (abs ≤ 9e-13), as in the phase 5 parity (report `baseline_logs\cmp_fit_lm.md`).
+  - **no fit mask**: ParaVision magnitude images are > 0 everywhere (background noise ~1–2, tissue 20–150),
+    so `b-min > 0` kept the whole field of view. New `dti-tensor --mask positive|otsu` (default `positive`,
+    dataset 1 unchanged): `otsu` also keeps b-min > Otsu threshold of its positive voxels
+    (`tensor.otsu_threshold`, threshold at the upper edge of the class-0 bin). `pipeline.run(tensor_params=)`.
+  Tests: + per-voxel fit on low noisy signal (cost ≤ LSQ init and ≤ truth, voxel independence), Otsu,
+  pipeline Otsu mask; 64 pass.
+- 2026-11-23: **sanity checks** (step 5; `DATA_ROOT\parity\sanity_mouse.py`, overview
+  `parity\baseline_logs\mou004_dti_overview.png`, slice 3 of 5). Diffusivities in µm²/ms, inside the Otsu
+  mask (one leg cross-section, bone / vessel excluded):
+
+  | scan | Δ (ms) | mask vox | invalid | MD p50 [p5–p95] | RD p50 [p5–p95] | AD (e1) p50 | FA p50 [p5–p95] | resid p50 |
+  |---|---|---|---|---|---|---|---|---|
+  | 21 SE | 10.5 | 6 866 | 1 | 1.13 [1.00–1.22] | 0.98 [0.84–1.07] | 1.44 | 0.25 [0.19–0.33] | 0.020 |
+  | 23 STE | 40 | 6 751 | 0 | 1.08 [0.86–1.31] | 0.88 [0.65–1.11] | 1.48 | 0.32 [0.21–0.47] | 0.041 |
+  | 22 STE | 150 | 6 599 | 11 | 0.93 [0.73–1.16] | 0.69 [0.49–0.94] | 1.40 | 0.43 [0.28–0.59] | 0.043 |
+
+  - b-values: effective trace b of the A0 4.7 / 16.3 / 74.9 s/mm², nominal 500/1000 (reader, as `method`).
+  - MD 0.9–1.1 µm²/ms: plausible for mouse muscle; FA 0.25–0.43 within 0.1–0.6.
+  - Common valid mask (6 424 vox), medians: RD 0.98 → 0.88 → 0.69 decreasing with Δ (restricted
+    diffusion), AD ~constant (1.45 / 1.48 / 1.40), FA rising; RD decreasing over the 3 Δ in 74 % of voxels,
+    23 > 22 in 93 %.
+  - No NaN / -1 blow-up: 0–11 invalid voxels (negative eigenvalue) per scan, no non-finite value.
+  - RPBM not run (D12). Overview PNG: to be checked by the user.

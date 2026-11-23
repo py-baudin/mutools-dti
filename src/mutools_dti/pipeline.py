@@ -188,17 +188,25 @@ def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
     return water_list
 
 
-def fit_tensor(series_list, return_lsq=False):
+TENSOR_MASKS = ("positive", "otsu")
+
+
+def fit_tensor(series_list, return_lsq=False, mask="positive"):
     """Diffusion tensor fit and metrics, one fit per protocol (sorted by mixing time).
 
     series_list: magnitude series, one image per diffusion direction (e.g. the DOFS water series); the
-        b-matrices are read from the table (field `bmatrix`, Siemens order). Voxels where the b-min image is
-        not positive are not fitted.
+        b-matrices are read from the table (field `bmatrix`, Siemens order).
+    mask: voxels fitted, from the b-min image: "positive": voxels > 0 (enough when the background is zero or
+        negative, e.g. DOFS water maps); "otsu": also above the Otsu threshold of its positive voxels (images
+        with a positive noise background, e.g. ParaVision magnitude images).
     Returns maps {name: volume}, names `<protocol>_<map>` (old names); `_lsq` maps with `return_lsq`.
     """
     from . import tensor
     from .bmatrix import siemens_to_rows
 
+    if mask not in TENSOR_MASKS:
+        raise ValueError(f"Unknown tensor mask: {mask!r} (choices: {TENSOR_MASKS})")
+    method = mask
     maps = {}
     for series in sorted(series_list, key=lambda s: s.params.get("mixtime", 0)):
         title = series.name
@@ -210,8 +218,13 @@ def fit_tensor(series_list, return_lsq=False):
 
         vols = [np.asarray(series.image(i)) for i in range(len(series))]
         bmat = siemens_to_rows([row["bmatrix"] for row in series.table.values()])
+        bmin = vols[series.bmin()]
         # exclude zero voxels (from saturation)
-        mask = vols[series.bmin()] > 0
+        mask = bmin > 0
+        if method == "otsu":
+            threshold = tensor.otsu_threshold(bmin[mask])
+            mask &= bmin > threshold
+            LOGGER.info("Tensor mask (Otsu): threshold %.4g, %d voxels", threshold, mask.sum())
 
         fit = tensor.tensor_calc(vols, bmat, mask=mask, return_lsq=return_lsq)
         S0, D, resid = fit[-3:]
@@ -340,6 +353,7 @@ def run(
     rpbm=False,
     coeff=1.3,
     dofs_params=None,
+    tensor_params=None,
     rpbm_params=None,
 ):
     """chain the processing stages, with switches for the optional blocks (overview §3.3)
@@ -348,7 +362,8 @@ def run(
     dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on
         the magnitude of the first readout (`first_readout`)
     rpbm: needs `tensor`; mask from `rpbm_mask`
-    coeff: LPCA coefficient; dofs_params, rpbm_params: keyword arguments of `dofs` and `rpbm`
+    coeff: LPCA coefficient; dofs_params, tensor_params, rpbm_params: keyword arguments of `dofs`,
+        `fit_tensor` and `rpbm`
     Returns {stage: output}, stages run only:
         "denoise": (series list, maps, images), "dofs": (water series list, maps), "tensor": maps,
         "rpbm": maps
@@ -375,7 +390,7 @@ def run(
         water = first_readout(current)
 
     if tensor:
-        results["tensor"] = fit_tensor(water)
+        results["tensor"] = fit_tensor(water, **(tensor_params or {}))
     if rpbm:
         mixtimes = {s.name: s.params["mixtime"] for s in water}
         mask = rpbm_mask(series_list)

@@ -94,7 +94,8 @@ Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\`
   → NaN weights fed to `np.ma.average`. Check intent (Fuehres et al. 2023).
 - **B7. RPBM not reproducible**: random dictionary and noise without a seed. Add a `seed` parameter.
 - **B8. Tensor fit: one global CG over all voxels** (cost averaged over voxels, global `tol`): the result in one
-  voxel depends on the others and on the mask. Keep for parity; per-voxel solver later (Phase 11).
+  voxel depends on the others and on the mask. Kept for parity (phase 5); **fixed 2026-11-23 (phase 9)**:
+  per-voxel vectorized Levenberg-Marquardt (`tensor._fit_lm`), the global CG did not converge on the mouse data.
 
 ### P2: genericity / readability
 - Hard-coded acquisition constants: `ECHO_TIMES`, `FIELD_STRENGTH = 2.89`, `DOFS_PAIRS`, bandwidth 1680,

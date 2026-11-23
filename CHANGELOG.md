@@ -24,6 +24,8 @@ the rewrite reaches parity.
 - `dti-rpbm` (`rpbm.py`: `Dictionary`, `make_dictionary`, `match_robust`, `rpbm_params`, `fit_rpbm`;
   `pipeline.rpbm`): `--seed` (reproducible runs; B7), `--difftimes` default = mixing time + 16.3 ms,
   `--fit-method dictionary|lsq`, `--RPBM-dict` dictionary `.npz` (old files still load).
+- `dti-tensor --mask positive|otsu`: fitted voxels of the b-min image, `otsu` for images with a positive noise
+  background (ParaVision magnitude); `tensor.otsu_threshold`; `pipeline.run(tensor_params=...)`.
 - `dti-roi` on `DwiSeries` (`pipeline.roi`).
 - `pipeline.run`: chains the stages with switches (`denoise`, `register` (not yet), `dofs`, `tensor`,
   `rpbm`); DOFS skipped for single-readout protocols (tensor then fitted on the first-readout magnitude).
@@ -36,6 +38,9 @@ the rewrite reaches parity.
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
   matplotlib, pillow, pyyaml. `mutools` is only needed by the temporary extra `fwqpbo`.
 - `Formatter` accepts formats with literal text after the last field.
+- Tensor fit (`tensor.tensor_calc`): independent per-voxel Levenberg-Marquardt, vectorized, instead of one
+  conjugate-gradient minimization over all voxels (B8): the old fit did not converge on low-signal data
+  (mouse, ParaVision); dataset 1 `dti_fit` unchanged to 1e-11.
 
 ### Fixed
 - `dti_denoised/*_mask` and `dti_dofs/nanmask` volumes are written with the image geometry (were spacing 1,

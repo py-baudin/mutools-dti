@@ -17,7 +17,7 @@ phase 10b; no new diffusion models). The "Generalizations not recommended" of ov
      by the readers, with the current values as defaults (overview P2).
    Output: a findings table in this file (item, gain, risk, effect on outputs), ranked; the user picks.
 2. Seed items (to confirm in step 1):
-   - tensor fit: per-voxel solver instead of one global CG (B8; moved from phase 11);
+   - ~~tensor fit: per-voxel solver instead of one global CG (B8)~~: done in phase 9 (2026-11-23, user);
    - RPBM: vectorized matching noise (needs a different noise stream: outputs change, seed kept; moved from
      phase 11);
    - DOFS: per-direction loop and pair averaging (vectorize over directions if the profile says so);

@@ -9,14 +9,15 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-23)
-- Phase 9, next step: `dti-denoise` + `dti-tensor` (`dti-process` blocked) on `new\mou004.20261118\dwi`
-  (scans 21/23/22, parsed with `dti-parse-bruker`), then sanity checks + results note (phase-9.md step 5).
-  tomio must stay on branch `bruker` (off `elastix-next`; the `mutools-dti` env uses tomio editable).
+- Phase 9: user to check the overview PNG (`DATA_ROOT\parity\baseline_logs\mou004_dti_overview.png`), then
+  phase 9 done (commit with the status lines). `dti-process` run when it exists (phase 7, blocked).
 - Running: new `dti-rpbm --seed 0` (phase 6 step 4) from the baseline `dti_fit` / `dti_denoised` copied into
-  `new\<ID>\` (new outputs moved to `dti_fit.new-phase5`, `dti_denoised.new-phase3`), log
-  `parity\baseline_logs\dti-rpbm_new.log`, started ~18:30 (~90 min). Then `compare_outputs.py
-  baseline/<ID>/dti_rpbm new/<ID>/dti_rpbm`, then phase 7 "Parity reached" (ask about tag `v2.0.dev1`).
+  `new\<ID>\`, log `parity\baseline_logs\dti-rpbm_new.log`, started ~18:30 (~90 min, slower while other
+  runs share the CPU). Then `compare_outputs.py baseline/<ID>/dti_rpbm new/<ID>/dti_rpbm`, then phase 7
+  "Parity reached" (ask about tag `v2.0.dev1`). Note: the rpbm parity uses the baseline `dti_fit` (old CG);
+  the new per-voxel fit gives the same `dti_fit` to 1e-11 (`dti_fit~lm`).
 - `dti-process` blocked on multi-output machines (phase 7).
+- tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
 ## Phase 0 — [Setup and baseline](phase-0.md)
 - Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7
@@ -94,8 +95,8 @@ commit; the commit message names the step.
 - tomio Bruker module, generic (any JCAMP-DX header, any `2dseq` → `tomio.Volume`) + tests in tomio: done (2026-11-23), tomio branch `bruker`; + `tomio.siemens` CSA reader (user addon)
 - Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): done (2026-11-23), 30 ok, 2 skip (6, 17)
 - Reader + dummy-data test: done (2026-11-23), `dti-parse-bruker`
-- `dti-process --no-dofs --no-register` on the subset: todo
-- Sanity checks + results note: todo
+- Run on the subset (`dti-denoise` + `dti-tensor --input dti_denoised --mask otsu`; `dti-process` blocked): done (2026-11-23); needed the per-voxel tensor fit (B8, moved from 10a) and an Otsu mask
+- Sanity checks + results note: done (2026-11-23), overview PNG to check by the user
 
 ## Phase 10 — [Registration with tomio](phase-10.md)
 - `registration.py`, `dti-register`: todo

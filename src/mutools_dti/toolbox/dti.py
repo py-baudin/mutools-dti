@@ -97,7 +97,13 @@ def dti_dofs(input, parsed, method):
 @ma.output("dti_fit", handler=default_handler)
 @ma.parameter("avg", default="_wmap_weighted_mean", help="suffix of the DOFS water maps to fit")
 @ma.parameter("testing", bool, default=False, help="also write the log-linear (LSQ) estimates")
-def dti_tensorcalc(input, avg, testing):
+@ma.parameter(
+    "mask",
+    ma.Choice(["positive", "otsu"]),
+    default="positive",
+    help="fitted voxels of the b-min image: positive, or also above its Otsu threshold (noise background)",
+)
+def dti_tensorcalc(input, avg, testing, mask):
     """Estimate diffusion tensors (input other than dti_dofs: magnitude of the first readout)"""
     from .. import pipeline
 
@@ -109,7 +115,7 @@ def dti_tensorcalc(input, avg, testing):
         water = pipeline.dofs_series(data_rows(input), input["volumes"], suffix=avg)
     for series in water:
         print(f"Compute tensor for: {series.name}")
-    maps = pipeline.fit_tensor(water, return_lsq=testing)
+    maps = pipeline.fit_tensor(water, return_lsq=testing, mask=mask)
     # old layout: the input rows, unchanged
     return {"volumes": maps, "info": {"metadata": input["info"]["metadata"]}}
 

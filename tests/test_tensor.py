@@ -62,6 +62,36 @@ def test_tensor_calc_mask():
         tensor.tensor_calc(S, bmat[:-1])
 
 
+def test_tensor_calc_low_signal_noisy():
+    """per-voxel fit: converges on low, noisy signal (S0 ~ 30, the old global CG did not), and each voxel
+    is independent of the others (B8 removed)"""
+    rng = np.random.default_rng(0)
+    bmat = np.concatenate([directions(), 2 * directions()[1:]])  # b 0, 500, 1000
+    D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 500)
+    S0 = rng.uniform(10, 50, 500)
+    S = signal(S0, D, bmat) + rng.normal(0, 0.5, (len(bmat), 500))
+    S0_lsq, D_lsq, S0_fit, D_fit, resid = tensor.tensor_calc(S, bmat, return_lsq=True)
+
+    # least-squares optimum: the cost is lower than at the log-linear estimate and at the truth
+    def cost(S0_, D_):
+        return np.sum((S - signal(S0_, D_, bmat)) ** 2, axis=0)
+
+    assert np.all(cost(S0_fit, D_fit) <= cost(S0_lsq, D_lsq) * (1 + 1e-9))
+    assert np.all(cost(S0_fit, D_fit) <= cost(S0, D) * (1 + 1e-9))
+    assert np.median(np.abs(D_fit - D)) < 1e-4
+
+    # voxel independence: fitting a subset gives the same values
+    _, D_sub, _ = tensor.tensor_calc(S[:, :50], bmat)
+    assert np.allclose(D_sub, D_fit[:50], rtol=0, atol=1e-12)
+
+
+def test_otsu_threshold():
+    rng = np.random.default_rng(1)
+    values = np.concatenate([rng.normal(2, 0.5, 5000), rng.normal(50, 10, 1000)])
+    thr = tensor.otsu_threshold(values)
+    assert 5 < thr < 35
+
+
 def test_dti_metrics_isotropic():
     D = make_tensors([1e-3, 1e-3, 1e-3], 3)
     maps, valid = tensor.dti_metrics(D, np.ones(3))
@@ -130,3 +160,28 @@ def test_pipeline_fit_tensor():
     assert tuple(out["p100_FA"].spacing) == (2, 2, 3)
     assert np.allclose(out["p100_tensor"][1:], D[1:], atol=1e-9)
     assert np.all(out["p100_tensor"][0, 0] == 0)
+
+
+def test_pipeline_fit_tensor_otsu():
+    import tomio
+
+    from mutools_dti import pipeline
+    from mutools_dti.series import DwiSeries
+
+    rng = np.random.default_rng(2)
+    bmat = directions()[:7]
+    D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 1)[0]
+    S0 = np.full((8, 8, 1), 1.5)
+    S0[2:6, 2:6] = 80.0  # tissue in a noise background, all positive
+    S = signal(S0, np.broadcast_to(D, (8, 8, 1, 6)), bmat)
+    S = np.abs(S + rng.normal(0, 0.3, S.shape)) + 1e-3
+    table = {
+        f"p_idir{i + 1:02d}": {"idir": i + 1, "readout": 1, "bvalue": float(bmat[i, :3].sum()), "bmatrix": list(bmatrix.rows_to_siemens(bmat[i]))}
+        for i in range(7)
+    }
+    series = DwiSeries("p", tomio.Volume(np.moveaxis(S, 0, -1), spacing=(1, 1, 1)), table)
+    out = pipeline.fit_tensor([series], mask="otsu")
+    assert out["p_mask"][..., 0].tolist() == (S0[..., 0] > 40).tolist()
+    assert pipeline.fit_tensor([series])["p_mask"].all()
+    with pytest.raises(ValueError):
+        pipeline.fit_tensor([series], mask="bad")

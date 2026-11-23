@@ -10,7 +10,6 @@ Tensors and b-matrices are in row format `[xx, yy, zz, xy, xz, yz]` (see `bmatri
 import logging
 
 import numpy as np
-from scipy import optimize
 
 LOGGER = logging.getLogger(__name__)
 
@@ -29,25 +28,27 @@ def fill_volume(values, mask):
     return arr
 
 
-def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-6):
-    """Diffusion tensor fit ("B-matrix approach").
+def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxiter=100):
+    """Diffusion tensor fit ("B-matrix approach"), independent in each voxel.
 
-    Log-linear least squares as initial guess, then non-linear least squares on S = S0 exp(-b:D).
-
-    PARITY (B8): one conjugate-gradient minimization over all voxels together (cost averaged over the
-    voxels, global `tol`): the result in a voxel depends on the other voxels and on the mask.
+    Log-linear least squares as initial guess, then non-linear least squares on S = S0 exp(-b:D), solved by
+    Levenberg-Marquardt, vectorized over the voxels (one 7x7 system per voxel and iteration). Replaces the old
+    single conjugate-gradient minimization over all voxels together (B8), which did not converge on low-signal
+    data.
 
     Args:
         volumes: sequence of N diffusion-weighted volumes (same shape)
         bmatrices: (N, 6) b-matrices, row format
         mask: voxels to fit (default: all); voxels with a non-positive signal are excluded
         return_lsq: also return the log-linear estimates
+        tol: a voxel stops when the relative decrease of its cost is below `tol`
+        maxiter: maximum number of iterations
 
     Returns:
         S0 (shape), D (shape + (6,)), resid (shape): relative L2 residual |S - fit| / |S|;
         0 outside the fitted voxels. With `return_lsq`: (S0_lsq, D_lsq, S0, D, resid).
     """
-    S = np.asarray(volumes)
+    S = np.asarray(volumes, dtype=float)
     bmat = np.asarray(bmatrices, dtype=float)
     ndir = S.shape[0]
     if bmat.shape != (ndir, 6):
@@ -59,36 +60,16 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-6):
     S = S[:, mask]
 
     # log-linear least squares (initial guess)
-    x = np.nan_to_num(np.log(S))
     B = np.block([[-bmat[:, :3], -2 * bmat[:, 3:], np.ones((ndir, 1))]])
-    alpha, *_ = np.linalg.lstsq(B, x, rcond=None)
+    alpha, *_ = np.linalg.lstsq(B, np.log(S), rcond=None)
     D_lsq = alpha[:6]
     S0_lsq = np.exp(alpha[-1])
 
-    # non-linear least squares
+    # non-linear least squares: Levenberg-Marquardt per voxel
+    D, S0, nit = _fit_lm(S, bmat, D_lsq, S0_lsq, tol=tol, maxiter=maxiter)
+    LOGGER.info("Tensor fit (%d voxels): %d iterations", S.shape[1], nit)
+
     b2mat = np.c_[bmat[:, :3], 2 * bmat[:, 3:]]
-
-    def cost(arr, S):
-        nobs = S.shape[1]
-        arr = np.reshape(arr, (-1, nobs))
-        S0, D = arr[-1], arr[:6]
-        return 1 / nobs * np.sum((S - S0 * np.exp(-b2mat @ D)) ** 2)
-
-    def jac(arr, S):
-        nobs = S.shape[1]
-        arr = np.reshape(arr, (-1, nobs))
-        S0, D = arr[-1], arr[:6]
-        R = np.exp(-b2mat @ D)
-        dS0 = -2 * np.sum(R * (S - S0 * R), axis=0)
-        dD = 2 * b2mat.T @ (S0 * R * (S - S0 * R))
-        return 1 / nobs * np.concatenate([dD, dS0[np.newaxis]], axis=0).ravel()
-
-    init = np.concatenate([D_lsq, S0_lsq[np.newaxis]]).flatten()
-    res = optimize.minimize(cost, init, jac=jac, tol=tol, method="cg", args=(S,))
-    LOGGER.info("Tensor fit (%d voxels): %s (%d iterations)", S.shape[1], res.message, res.nit)
-    sol = res.x.reshape(7, -1)
-    S0, D = sol[-1], sol[:6]
-
     resid = np.sum((S - S0 * np.exp(-b2mat @ D)) ** 2, axis=0) ** 0.5
     resid /= np.sum(S**2, axis=0) ** 0.5
 
@@ -99,6 +80,83 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-6):
     if return_lsq:
         return (fill_volume(S0_lsq, mask), fill_tensor(D_lsq)) + out
     return out
+
+
+def _fit_lm(S, bmat, D, S0, tol=1e-10, maxiter=100):
+    """Levenberg-Marquardt (Marquardt scaling) of S = S0 exp(-b:D), all voxels at once
+
+    S: (N, V) signal; D: (6, V), S0: (V,) initial values. Returns D, S0, number of iterations.
+    """
+    b2mat = np.c_[bmat[:, :3], 2 * bmat[:, 3:]]  # (N, 6)
+    x = np.concatenate([D, S0[np.newaxis]]).T.copy()  # (V, 7)
+    S = S.T  # (V, N)
+
+    def model(x):
+        R = np.exp(-x[:, :6] @ b2mat.T)  # (V, N)
+        return R, x[:, 6:] * R
+
+    nvox = x.shape[0]
+    lam = np.full(nvox, 1e-3)
+    active = np.ones(nvox, dtype=bool)
+    current = cost_at(x, S, b2mat)
+    nit = 0
+    for nit in range(1, maxiter + 1):
+        idx = np.flatnonzero(active)
+        if idx.size == 0:
+            break
+        xa = x[idx]
+        R, fit = model(xa)
+        r = S[idx] - fit  # (v, N)
+        # Jacobian of the model: d/dD = -S0 R b2, d/dS0 = R
+        J = np.concatenate([-(fit[..., np.newaxis] * b2mat), R[..., np.newaxis]], axis=2)  # (v, N, 7)
+        JtJ = np.einsum("vni,vnj->vij", J, J)
+        Jtr = np.einsum("vni,vn->vi", J, r)
+        diag = np.einsum("vii->vi", JtJ)
+        A = JtJ + (lam[idx, np.newaxis] * np.maximum(diag, 1e-300))[..., np.newaxis] * np.eye(7)
+        try:
+            step = np.linalg.solve(A, Jtr[..., np.newaxis])[..., 0]
+        except np.linalg.LinAlgError:
+            step = np.stack([np.linalg.lstsq(a, b, rcond=None)[0] for a, b in zip(A, Jtr)])
+        xnew = xa + step
+        new = cost_at(xnew, S[idx], b2mat)
+        better = np.isfinite(new) & (new <= current[idx])
+        decrease = (current[idx] - new) / np.maximum(current[idx], 1e-300)
+        acc = idx[better]
+        x[acc] = xnew[better]
+        lam[acc] = np.maximum(lam[acc] / 10, 1e-12)
+        rej = idx[~better]
+        lam[rej] *= 10
+        # converged: accepted step with a small relative decrease, or damping blown up (no descent left)
+        done = np.zeros(idx.size, dtype=bool)
+        done[better] = decrease[better] < tol
+        done |= lam[idx] > 1e12
+        current[acc] = new[better]
+        active[idx[done]] = False
+    if active.any():
+        LOGGER.warning("Tensor fit: %d voxel(s) not converged after %d iterations", active.sum(), maxiter)
+    return x[:, :6].T, x[:, 6], nit
+
+
+def cost_at(x, S, b2mat):
+    """sum of squared residuals per voxel (x: (v, 7), S: (v, N))"""
+    return np.sum((S - x[:, 6:] * np.exp(-x[:, :6] @ b2mat.T)) ** 2, axis=1)
+
+
+def otsu_threshold(values, nbins=256):
+    """Otsu threshold of a set of values (maximum between-class variance on a histogram)"""
+    values = np.asarray(values, dtype=float).ravel()
+    values = values[np.isfinite(values)]
+    hist, edges = np.histogram(values, bins=nbins)
+    centers = (edges[:-1] + edges[1:]) / 2
+    w0 = np.cumsum(hist)
+    w1 = w0[-1] - w0
+    m0 = np.cumsum(hist * centers)
+    mean0 = m0 / np.maximum(w0, 1)
+    mean1 = (m0[-1] - m0) / np.maximum(w1, 1)
+    between = (w0 * w1 * (mean0 - mean1) ** 2)[:-1]
+    # class 0 = bins 0..k: threshold at the upper edge of bin k; middle of a flat maximum (empty bins)
+    best = np.flatnonzero(between >= between.max() * (1 - 1e-12))
+    return (edges[best[0] + 1] + edges[best[-1] + 1]) / 2
 
 
 def eigenvalues(D):
