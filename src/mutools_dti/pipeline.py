@@ -109,9 +109,6 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
 
     pair_name = Formatter("{protocol}_pair{pair:1d}_idir{idir:02d}")
     dir_name = DOFS_DIR_NAME
-    # PARITY (B2): the fat-fraction maps of the pairs use this mask, replaced by the last pair's
-    # non-saturated mask after each direction
-    ffmask = mask
     water_list = []
     for series in series_list:
         LOGGER.info("Fat/water separation: %s", series.name)
@@ -126,7 +123,7 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
             wmaps = []
             for p, pair in enumerate(pairs):
                 wmap, fmap = fw.dofs(echo_times, vols, b0res, bvalue, pairs=[pair], B0=field_strength)
-                ffmap = fw.make_ffmap(wmap, fmap, ffmask)
+                ffmap = fw.make_ffmap(wmap, fmap, mask)  # foreground mask (B2)
                 # clipping to avoid binning issues
                 wmap[wmap > 5e4] = 0
                 fmap[fmap > 5e4] = 0
@@ -145,7 +142,6 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
                     if series.satmask is not None and echo + 1 in readouts:
                         sat |= np.asarray(series.satmask[..., positions[readouts.index(echo + 1)]]) > 0
                 satmasks.append(sat)
-            ffmask = satmasks[-1] == False  # noqa: E712
 
             avg = fw.average_pairs(wmaps, satmasks, spacing)
             prefix = dir_name(protocol=series.name, idir=int(idir))

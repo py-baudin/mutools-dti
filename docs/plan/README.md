@@ -75,11 +75,13 @@ commit; the commit message names the step.
 
 ## Phase 8 — [Post-parity fixes](phase-8.md)
 - B1 geometry: done (2026-11-23), values identical, geometry only
-- B2 mask overwrite: todo
+- B2 mask overwrite: done (2026-11-23), only 6 `_ffmap` maps change
 - B3 R2* double filter: todo
 - B4 in-place NaNs: todo
 - B5/D9 `valid_voxels`: todo
-- B6 weighted-mean normalisation: todo
+- B6 weighted-mean normalisation: moved to phase 10a (DOFS weighted averaging revised, user)
+- Masked voxels: audit of every exclusion along the chain (cause, why): todo
+- Masked voxels: label volume, one label per cause (with D14/D18): todo
 - Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo
 - D14 NaN as -1 replaced by a separate mask file: todo
@@ -100,6 +102,7 @@ commit; the commit message names the step.
 ## Phase 10a — [Rationalization and improvements](phase-10a.md)
 - Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: todo
 - Accepted items implemented (one commit each, before/after checks): todo
+- DOFS weighted averaging revised (incl. B6; user 2026-11-23): todo
 
 ## Phase 10b — [Replace fwqpbo](phase-10b.md)
 - Method chosen with the user (new, not `~ndixon`): todo

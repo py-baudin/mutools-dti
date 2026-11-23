@@ -21,6 +21,9 @@ phase 10b; no new diffusion models). The "Generalizations not recommended" of ov
    - RPBM: vectorized matching noise (needs a different noise stream: outputs change, seed kept; moved from
      phase 11);
    - DOFS: per-direction loop and pair averaging (vectorize over directions if the profile says so);
+   - **DOFS weighted averaging of the pairs revised (user, 2026-11-23)**: weights (99th percentile over 3 pairs,
+     B6, moved from phase 8), smoothing, saturated and NaN pairs; check the intent (Fuehres et al. 2023);
+     use the masked-voxel labels of phase 8;
    - handler: remove `legacy_aim_fields` once old outputs are no longer read;
    - tensor without DOFS (`first_readout`): exclude saturated voxels.
    Not in scope: `fatwater/fwqpbo.py` (replaced in phase 10b).

@@ -4,7 +4,7 @@ Status: see [README.md](README.md). Context, data model, parity method and globa
 Each phase ends with: unit tests pass, the phase's parity check passes (or deviations are written here), status line in README updated, commit proposed to the user.
 
 ## Steps
-One commit per fix with a before/after table on dataset 1 (median FA/MD/RD in the mask/ROI): B1–B6, D9
+One commit per fix with a before/after table on dataset 1 (median FA/MD/RD in the mask/ROI): B1–B5, D9
 rename, target `dwi` → `dti_parsed` (D2 exception; folder/target only, image names `dwi_ste_...` unchanged;
 `--input` choices and docs follow). Decide D18 (4D on-disk format).
 NaN on disk (D14, user 2026-11-23): stop coding NaN as -1 (ambiguous: a real -1 is read as NaN, and complex
@@ -12,6 +12,24 @@ data was never decoded, see the Phase 3 handler notes); write the invalid (NaN) 
 file instead, decided together with D18 (one mask per volume, per protocol, or per output). Handler only
 (`toolbox/handlers.py`: `NAN_AS`, `load_volume`/`save_volume`), plus a reader for old outputs if they still
 need to be read; `compare_outputs.py` gets the new convention. Regenerate the new-code reference after each accepted change.
+
+B6 (99th-percentile weights) moved to phase 10a: the DOFS weighted averaging is revised as a whole (user,
+2026-11-23).
+
+**Masked voxels (user, 2026-11-23): special attention all along the chain.** Every voxel excluded at any
+step is tracked, with a label for its cause. Steps:
+1. Audit: a table in this file of every place a voxel is excluded, zeroed, set to NaN or clipped, from the
+   reader to RPBM: stage, condition, why (SNR, muscle twitch, saturation, background, fit failure...), effect
+   (NaN / 0 / dropped from a mask), and whether later stages see it. Known so far: reader saturation masks;
+   denoising mask; b-min twitch exclusion (`|v| < 0.65 median`, B4); DOFS foreground mask; fwqpbo mask;
+   `wmap/fmap > 5e4` clipping; per-pair saturation in the averaging; NaN weights (B6); tensor mask (`bmin > 0`
+   / Otsu); invalid tensors (`valid_voxels`, B5/D9); RPBM mask / QC. To complete by reading the code.
+2. Cause labels: one label value per cause (table of labels in this file and in the code); each stage
+   adds its causes; written as a label volume per protocol (and its ITK-SNAP label file) next to the
+   outputs. Decided with D14/D18: the label volume replaces the "separate NaN mask file" of D14 (NaN in a
+   map = a non-zero label). Overlapping causes: first cause in chain order, or a bit field (to decide in
+   step 1).
+3. Implementation with B4 and B5/D9 (both are masking bugs), then the D14 handler change.
 
 ## Decisions and measurements
 
@@ -34,3 +52,8 @@ in the mask, NaN count). Reference before any fix: `p8\0-ref` (code at `v2.0.dev
   `dti_fit` values bit-identical, 8 files differ by geometry only (`_tensor`, `_invalid_voxels`). Medians
   unchanged. The `dti_registered` geometry loss is the old elastix code; the new registration (phase 10) must
   keep the geometry.
+- **B2 (2026-11-23)**: the fat-fraction maps of the pairs use the foreground (b0) mask for every direction
+  (the old code replaced it with the last pair's non-saturated mask after each direction). `p8\2-B2` vs
+  `p8\1-B1`: `dti_fit` 45/45 identical, `dti_dofs` 395/401: only `tm100` and `tm200` `pair{1,2,3}_idir02_ffmap`
+  change (voxels saturated in `idir01`, before 0, now computed; max abs diff 0.36). Medians unchanged
+  (`_ffmap` is not used downstream).
