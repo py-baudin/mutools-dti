@@ -115,6 +115,9 @@ Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\`
   integer volumes (uint8 masks). Fix: apply `nan_as` only to floating/complex data.
 - **T2. tomio**: check `write_volume(..., nan_as=-1)` on complex volumes and bool masks, and 4D volumes.
 - **T3. dicomstack 2.0**: check during Phase 2 (rescaling default, slice order, private Siemens fields).
+- **T4. tomio**: `vol[..., [0, 2]]` (1d index array on the image axis) returned a plain array (geometry lost).
+  Fixed with T1/T2 in tomio `da00ff3` (branch `elastix-next`). Known, not fixed: `read_volume(as_complex=True)`
+  reads any real 4d volume whose last axis has size 2 as complex (matters for D18).
 
 ### Generalizations not recommended
 - No plugin/registry system for readers or fitting methods: two readers and one tensor method do not justify
@@ -303,6 +306,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D19 | parity scripts and baseline | outside the repo: `DATA_ROOT\parity\`, `DATA_ROOT\baseline\` |
 | D20 | `register` default | `False` until Phase 10, then `True` |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |
+| D23 | names (user remark, 2026-11-23: name parsing will differ for Bruker data) | image names are opaque keys chosen by the reader (only the AIM reader knows `dwi_ste_tm..._ro.._idir..`); stages select on table fields only; links between files are explicit row fields in `metadata.yml`: `protocol` (rows → `DwiSeries`) and `satmask` (name of the saturation-mask file); derived names = protocol name + suffix built from fields. Legacy row fields kept unchanged until Phase 8 (incl. `bmatrix` in raw Siemens order); parity allows the two new keys |
 | D22 | rewrite method (user, 2026-11-23) | new `src/mutools_dti` written from scratch; old package moved to `legacy/mutools_dti` (read-only reference, outside `src/`: not importable, not tested, not packaged), deleted in Phase 11 |
 
 ## 8. Baseline timings and reproducibility

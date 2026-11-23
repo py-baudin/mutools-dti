@@ -43,3 +43,15 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   longer rejects formats with trailing literal text (legacy counted literal chunks as unnamed fields) and
   refuses extra positional values. Order preservation was already true (dict comprehension), now tested.
   `tests/test_catalog.py`: 6 tests pass; legacy test (`first(unique=True)`) not ported.
+- 2026-11-23 (user remark): image-name parsing will not carry over to Bruker data → D23 (overview §7): names
+  are opaque keys, selection on table fields, explicit `protocol`/`satmask` row fields for file links.
+- 2026-11-23: step 4 done. `series.py`: dataclass `DwiSeries(name, signal, table, params, satmask)`, checks
+  (4d signal, one row per image, satmask shape, satmask cast to bool with the signal geometry); `images`,
+  `index`, `image`, `take`, `select`, `groupby`, `bmin`, `with_signal`, `to_dict`/`from_dict`. Selection by
+  position (`take`) keeps the geometry thanks to tomio T4. `tests/test_series.py`: 7 tests.
+- 2026-11-23: step 5 done, in tomio `da00ff3` (`elastix-next`, all 462 tomio tests pass): T1 `nan_as` ignored on
+  integer/bool data when reading; T2 checked: complex and float, 3d and 4d round trips OK, but bool masks were
+  written as int64 with `nan_as` → fixed (dtype kept); T4 (new) 1d index array on a non-spatial axis keeps the
+  geometry. Difference with old `mutools.io` to keep in mind for parity: old read did not apply `nan_as` to
+  complex volumes (a NaN written as `-1+0j` came back as `-1+0j`), tomio gives `nan+0j`; old write also
+  replaced ±inf. Matters only if complex volumes with NaN are written (not the case for `dwi`).
