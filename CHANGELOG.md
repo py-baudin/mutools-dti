@@ -21,6 +21,11 @@ the rewrite reaches parity.
   (`fatwater/fwqpbo.py`, extra `fwqpbo`).
 - `dti-tensor` on `DwiSeries` (`tensor.py`: `tensor_calc`, `eigenvalues`, `dti_metrics`;
   `pipeline.dofs_series`, `pipeline.fit_tensor`). `--testing` is now a boolean (`--testing True` still works).
+- `dti-rpbm` (`rpbm.py`: `Dictionary`, `make_dictionary`, `match_robust`, `rpbm_params`, `fit_rpbm`;
+  `pipeline.rpbm`): `--seed` (reproducible runs; B7), `--difftimes` default = mixing time + 16.3 ms,
+  `--fit-method dictionary|lsq`, `--RPBM-dict` dictionary `.npz` (old files still load).
+- `dti-roi` on `DwiSeries` (`pipeline.roi`).
+- Authors in `pyproject.toml` and LICENSE: Pierre-Yves Baudin and Susanne S. Rauh.
 
 ### Changed
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
@@ -30,6 +35,8 @@ the rewrite reaches parity.
 ### Fixed
 - `dti_denoised/*_mask` and `dti_dofs/nanmask` volumes are written with the image geometry (were spacing 1,
   origin 0).
+- `dti_rpbm` maps are written with the image geometry (the old code looked up a missing `meta` attribute and
+  wrote them without geometry).
 
 ### Removed
 - `dti-parse --which` (only STE was implemented).

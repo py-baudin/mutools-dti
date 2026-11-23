@@ -72,3 +72,70 @@ def dti_tensorcalc(data, avg, testing):
     maps = pipeline.fit_tensor(water, return_lsq=testing)
     # old layout: the input rows, unchanged
     return {"volumes": maps, "info": {"metadata": data["info"]["metadata"]}}
+
+
+@ma.machine()
+@ma.input("data", "dti_denoised", handler=default_handler)
+@ma.output("roi_dti", handler=default_handler)
+@ma.parameter("labels", ma.Path(), default=None, help="Label file (default: auto)")
+@ma.parameter("no_labels", is_flag=True, help="Do not require a label file.")
+def dti_roi(data, labels, no_labels):
+    """Create empty ROI for segmentation from denoised DTI-b0 data."""
+    import tomio
+
+    from .. import pipeline
+    from .labels import auto_labels
+
+    series_list, _ = data_to_series(data)
+    vol, roi = pipeline.roi(series_list)
+
+    if no_labels:
+        labels = None
+    elif labels:
+        labels = tomio.read_labels(labels)
+    else:
+        labels = auto_labels(ma.get_context().indices["roi_dti"], required=True)
+    return {"volumes": {"vol": vol, "roi": roi}, "labels": {"labels": labels}}
+
+
+@ma.machine()
+@ma.input("data", "dti_fit", handler=default_handler)
+@ma.input("mask", "dti_denoised", handler=default_handler)
+@ma.output("dti_rpbm", handler=default_handler)
+@ma.parameter("difftimes", default=None, help="diffusion times in ms, comma-separated (default: mixtime + 16.3)")
+@ma.parameter("QC", bool, default=False, help="fit voxels with a decreasing RD instead of the denoising mask")
+@ma.parameter("fit_method", ma.Choice(["dictionary", "lsq"]), default="dictionary", help="fit method")
+@ma.parameter("RPBM_dict", default="", help="dictionary file (.npz; default: generated, slow)")
+@ma.parameter("seed", int, default=None, help="random seed (dictionary and matching noise)")
+def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
+    """Estimate RPBM parameters"""
+    from .. import pipeline, rpbm
+
+    if isinstance(difftimes, str):
+        difftimes = [float(x) for x in difftimes.strip("[]").split(",")]
+
+    rows = data_rows(data)
+    mixtimes = {row["protocol"]: row["mixtime"] for row in rows.values()}
+    first = min(mixtimes, key=lambda p: mixtimes[p])
+    # denoising foreground mask: first protocol, first readout
+    mask_rows = data_rows(mask)
+    mask_name = f"{first}_ro{min(r['readout'] for r in mask_rows.values() if r['protocol'] == first):02d}_mask"
+
+    dictionary = None
+    if fit_method == "dictionary" and RPBM_dict:
+        dictionary = rpbm.Dictionary.load(RPBM_dict)
+        print(f"Dictionary loaded: {RPBM_dict}")
+    elif fit_method == "dictionary":
+        print("No RPBM dictionary provided: generating one (slow).")
+
+    maps = pipeline.rpbm(
+        data["volumes"],
+        mixtimes,
+        mask["volumes"][mask_name],
+        difftimes=difftimes,
+        method=fit_method,
+        dictionary=dictionary,
+        seed=seed,
+        qc=QC,
+    )
+    return {"volumes": maps, "info": {"metadata": data["info"]["metadata"]}}

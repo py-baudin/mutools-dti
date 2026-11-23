@@ -233,3 +233,86 @@ def fit_tensor(series_list, return_lsq=False):
         # PARITY (B5/D9): named `invalid_voxels`, holds the valid voxels
         maps[title + "_invalid_voxels"] = valid
     return maps
+
+
+# RPBM default: diffusion time = mixing time + DIFFTIME_OFFSET (AIM protocol, old defaults 116.3 ... 416.3 ms)
+DIFFTIME_OFFSET = 16.3  # ms
+# names of the RPBM output maps (old names)
+RPBM_NAMES = {
+    "a_corr": "acorr",
+    "kappa": "kappa",
+    "SV": "SV",
+    "tau": "tau",
+    "zeta": "zeta",
+    "tortuosity": "tortuosity",
+    "TD": "Td",
+    "TR": "Tr",
+}
+
+
+def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dictionary=None, seed=None, qc=False):
+    """RPBM fit of the time-dependent radial diffusivity.
+
+    tensor_maps: maps of `fit_tensor` ({name: volume}), holding `<protocol>_e1` and `<protocol>_RD`
+    mixtimes: {protocol: mixing time}; the protocols used, sorted by mixing time
+    mask: voxels to fit (e.g. the denoising foreground mask); holes filled slice by slice
+    difftimes: diffusion times (ms), one per protocol; default: mixing time + `DIFFTIME_OFFSET`
+    method, dictionary, seed: see `rpbm.fit_rpbm`
+    qc: fit only voxels where RD (mostly) decreases with time, instead of the mask
+    D0 = mean axial diffusivity (e1) of the protocols after the first; voxels with a non-finite RD or D0 are
+    not fitted.
+    Returns maps {name: volume}: `RPBM_<param>`, `RPBM_u<param>` and the masks (old names).
+    """
+    from scipy import ndimage
+
+    from . import rpbm as rp
+
+    protocols = sorted(mixtimes, key=lambda p: mixtimes[p])
+    if difftimes is None:
+        difftimes = [mixtimes[p] + DIFFTIME_OFFSET for p in protocols]
+    LOGGER.info("RPBM: protocols %s, diffusion times %s", protocols, list(difftimes))
+    header = tomio.asvolume(tensor_maps[protocols[0] + "_RD"]).header
+
+    def volume(arr):
+        return tomio.Volume(np.asarray(arr), **header)
+
+    mask = ndimage.binary_fill_holes(np.asarray(mask) > 0, axes=(0, 1))
+    AD = np.stack([np.asarray(tensor_maps[p + "_e1"]) for p in protocols], axis=-1)
+    RD = np.stack([np.asarray(tensor_maps[p + "_RD"]) for p in protocols], axis=-1)
+    D0 = np.nanmean(AD[..., 1:], axis=-1)
+    uD0 = np.nanstd(AD[..., 1:], axis=-1, ddof=1)
+
+    finite_mask = np.all(np.isfinite(RD), axis=-1) & np.isfinite(D0)
+    if qc:
+        # RD decreasing, up to 1 step increasing by more than 1% of its median
+        RDmed = np.nanmedian(RD, axis=-1)
+        viol = np.sum(np.diff(RD, axis=-1) > 0.01 * RDmed[..., np.newaxis], axis=-1)
+        decreasing = RD[..., 0] >= RD[..., -1] - 0.005 * RDmed
+        valid_mask = finite_mask & decreasing & (viol <= 1) & (RDmed > 0)
+    else:
+        valid_mask = finite_mask & mask
+
+    params, errors = rp.fit_rpbm(RD, D0, uD0, valid_mask, difftimes, method=method, dictionary=dictionary, seed=seed)
+    maps = {}
+    for key, name in RPBM_NAMES.items():
+        maps[f"RPBM_{name}"] = volume(params[key])
+    for key, name in RPBM_NAMES.items():
+        maps[f"RPBM_u{name}"] = volume(errors[key])
+    maps["denoised_mask"] = volume(mask)
+    maps["finite_mask"] = volume(finite_mask)
+    maps["valid_mask"] = volume(valid_mask)
+    return maps
+
+
+def roi(series_list):
+    """reference image for ROI drawing and an empty ROI volume (uint8, same geometry)
+
+    Reference: magnitude of the b-min image, first readout, of the protocol with the smallest mixing time.
+    Returns: reference volume, roi volume.
+    """
+    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
+    readout = min(series.table.unique("readout"))
+    group = series.select(series.table.readout == readout)
+    header = series.signal.header
+    vol = np.abs(np.asarray(group.image(group.bmin())))
+    return tomio.Volume(vol, **header), tomio.Volume(np.zeros(vol.shape, dtype=np.uint8), **header)

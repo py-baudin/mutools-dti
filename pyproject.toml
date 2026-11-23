@@ -7,6 +7,7 @@ name = "mutools-dti"
 version = "2.0.dev0"
 description = "Muscle DTI processing pipeline (parse, denoise, DOFS, tensor fit, RPBM, ROI)"
 license = { file = "LICENSE" }
+authors = [{ name = "Pierre-Yves Baudin" }, { name = "Susanne S. Rauh" }]
 requires-python = ">=3.12"
 dependencies = [
     "numpy",

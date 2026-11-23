@@ -55,10 +55,10 @@ commit; the commit message names the step.
 - Parity `dti_fit`: done (2026-11-23)
 
 ## Phase 6 — [RPBM and ROI](phase-6.md)
-- Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): todo
-- `rpbm.py` (seed) + tests: todo
-- `pipeline.roi`: todo
-- Parity `dti_rpbm`, `roi_dti`: todo
+- Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): in progress (background run)
+- `rpbm.py` (seed) + tests: done (2026-11-23)
+- `pipeline.roi`: done (2026-11-23)
+- Parity `dti_rpbm`, `roi_dti`: `roi_dti` done (2026-11-23); `dti_rpbm` waits for the baseline
 
 ## Phase 7 — [Switches, end-to-end parity without registration](phase-7.md)
 - `pipeline.run` + `dti-process` (switches) + smoke test: todo
