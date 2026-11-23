@@ -76,4 +76,12 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   index, case-insensitive), `available()`. Note: with the AIM index (`aim.pat001.v1_bl.20200220`) no file
   matches, so the old `dti-roi` needs `--labels` or `--no-labels`; `work/roi_dti/labels.txt` has the
   contents of `labels_leg.txt` (= `labels_legs.txt`). `tests/test_labels.py`: 1.
+- 2026-11-23: step 9 done (D8). machines 1.4.dev14 variable input: `@ma.input("input", ["dwi", "dti_denoised",
+  ...], handler=default_handler, default="dti_denoised")` gives `--input TEXT [default=dti_denoised]`, loads
+  the chosen target with the handler, refuses other values. Checked with a dummy toolbox (scratch). Caveat: an
+  existing output is skipped whatever `--input` is (the choice is not part of the output target): use
+  `--branch` for a non-default chain or `-o`. A step whose second input depends on the choice (DOFS needs the
+  saturation masks of `dwi` when not reading `dti_registered`) gets a fixed second input (Phase 7).
+- 2026-11-23: step 10 done. `CHANGELOG.md` with an `Unreleased (2.0.dev0)` section.
+- Phase 1 done: 21 unit tests pass (env `mutools-dti`). No parity check in this phase.
 

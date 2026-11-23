@@ -292,7 +292,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D5 | `simple-ivim` | not ported (D22) |
 | D6 | RPBM parity | old code run with `np.random.seed(0)`; new code `seed=0` |
 | D7 | output names for dataset 1 | identical to the old ones until D18 is decided |
-| D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (§3.3) |
+| D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (§3.3): machines variable input `@ma.input("input", [targets...], default=<today's input>, handler=...)` (checked in Phase 1); the output target does not record the choice: use `--branch` (or `-o`) for a non-default input |
 | D9 | `invalid_voxels` (holds valid voxels) | kept until Phase 8, then renamed `valid_voxels` |
 | D10 | dataset 2 | subset of scans; input format decided at Phase 9 (DICOM export or tomio Bruker module) |
 | D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker` |

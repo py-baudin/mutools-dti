@@ -1,0 +1,25 @@
+# Changelog
+
+## Unreleased (2.0.dev0)
+
+Rewrite of the package (refactor plan: `docs/plan/`). The old package is kept read-only in `legacy/` until
+the rewrite reaches parity.
+
+### Added
+- `DwiSeries` (`series.py`): the images of one diffusion protocol (4d signal), their acquisition table
+  (`NanoDB`), protocol params and saturation masks.
+- `catalog.py`: `NanoDB` (order-preserving filters, `groupby`, `unique`, `first`, `single`), `Formatter`.
+- `toolbox/handlers.py`: tomio-based machines handler; `series_to_data` / `data_to_series`. Files are linked by
+  explicit `metadata.yml` fields (`protocol`, `satmask`), never by parsing file names.
+- `plot.py`: overview images, checkerboard, intensity profiles.
+- Label files shipped in `toolbox/label_files/` (`toolbox/labels.py`).
+- Unit tests in `tests/` (synthetic data only).
+
+### Changed
+- Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
+  matplotlib, pillow, pyyaml. `mutools` is only needed by the temporary extra `fwqpbo`.
+- `Formatter` accepts formats with literal text after the last field.
+
+### Removed
+- Unused code (not ported): `b0corr`, `snrcalc`, `quantize_matrices`, tensor stats, commented SE/noise parsers,
+  `simple-ivim`.

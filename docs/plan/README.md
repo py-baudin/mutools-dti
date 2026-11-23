@@ -28,8 +28,8 @@ commit; the commit message names the step.
 - `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: done (2026-11-23)
 - `plot.py`: done (2026-11-23)
 - `toolbox/labels.py`: done (2026-11-23)
-- machines mechanism for `--input` (D8): todo
-- `CHANGELOG.md`: todo
+- machines mechanism for `--input` (D8): done (2026-11-23)
+- `CHANGELOG.md`: done (2026-11-23)
 
 ## Phase 2 — [Parse, Siemens AIM](phase-2.md)
 - Local `dicom_loader` / `dicom_filter`: todo
