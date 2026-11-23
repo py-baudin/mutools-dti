@@ -55,3 +55,14 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   geometry. Difference with old `mutools.io` to keep in mind for parity: old read did not apply `nan_as` to
   complex volumes (a NaN written as `-1+0j` came back as `-1+0j`), tomio gives `nan+0j`; old write also
   replaced ±inf. Matters only if complex volumes with NaN are written (not the case for `dwi`).
+- 2026-11-23: step 6 done. `toolbox/handlers.py`: `default_handler` (machines `MultiHandler`, tomio): volumes
+  (`.mha`, NaN as -1, complex), info (yaml, insertion order kept: `sort_keys=False`), labels, figures,
+  images; no `tables` (pandas, unused by the stages). `series_to_data(series_list, volumes, satmask=True)` /
+  `data_to_series(data) -> (series_list, other_volumes)` implement D23: rows get `protocol`; masks written
+  under the row's `satmask` name, only when non-empty (as the old reader); params stored in every row and read
+  back as the fields constant over a protocol's rows (so loaded `params` may hold more keys than the
+  reader's, e.g. `num_directions`); rows without an image file are skipped (outputs with derived maps only).
+  Old outputs (no `protocol` field) go through `legacy_aim_fields` (PARITY, the only AIM name rule on load).
+  Checked on the baseline `dwi`: 4 protocols × 42 images, 13 masks linked, 2 s. `tests/test_handlers.py`:
+  4 tests (round trip complex + NaN, bool mask, yml order, labels; no satmask; missing images; legacy).
+

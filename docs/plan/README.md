@@ -25,7 +25,7 @@ commit; the commit message names the step.
 - `catalog.py` (NanoDB order-preserving, Formatter) + tests: done (2026-11-23)
 - `series.py` (`DwiSeries`) + tests: done (2026-11-23)
 - tomio T1 fix (+ test in tomio), T2 checked: done (2026-11-23)
-- `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: todo
+- `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: done (2026-11-23)
 - `plot.py`: todo
 - `toolbox/labels.py`: todo
 - machines mechanism for `--input` (D8): todo
