@@ -50,3 +50,7 @@ Thumbs.db
 *.wmv
 
 *.egg*
+
+
+# vscode
+*-workspace
