@@ -78,6 +78,19 @@ class NanoDB(dict):
             )
 
 
+def constant_fields(rows, exclude=()):
+    """fields with the same value in all rows (except the `exclude` fields)"""
+    rows = list(rows)
+    if not rows:
+        return {}
+    first = rows[0]
+    return {
+        key: value
+        for key, value in first.items()
+        if key not in exclude and all(key in row and row[key] == value for row in rows[1:])
+    }
+
+
 class Formatter:
     """Build a name from field values, e.g.
     `Formatter("dwi_ste_tm{mixtime:03.0f}_ro{readout:02.0f}")(100, readout=3)`.

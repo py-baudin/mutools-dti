@@ -50,9 +50,9 @@ commit; the commit message names the step.
 - Parity `dti_dofs`: done (2026-11-23)
 
 ## Phase 5 — [Tensor](phase-5.md)
-- `tensor.py` + tests: todo
-- `pipeline.fit_tensor`: todo
-- Parity `dti_fit`: todo
+- `tensor.py` + tests: done (2026-11-23)
+- `pipeline.fit_tensor`: done (2026-11-23)
+- Parity `dti_fit`: done (2026-11-23)
 
 ## Phase 6 — [RPBM and ROI](phase-6.md)
 - Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): todo

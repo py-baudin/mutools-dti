@@ -19,6 +19,8 @@ the rewrite reaches parity.
   vectorized: ~5x faster, same results to 1e-15).
 - `dti-dofs` on `DwiSeries` (`fatwater/`: fat model, dual-echo, DOFS); fwqpbo through a temporary adapter
   (`fatwater/fwqpbo.py`, extra `fwqpbo`).
+- `dti-tensor` on `DwiSeries` (`tensor.py`: `tensor_calc`, `eigenvalues`, `dti_metrics`;
+  `pipeline.dofs_series`, `pipeline.fit_tensor`). `--testing` is now a boolean (`--testing True` still works).
 
 ### Changed
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,

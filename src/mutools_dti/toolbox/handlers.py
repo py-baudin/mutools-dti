@@ -16,6 +16,7 @@ import numpy as np
 import tomio
 import yaml
 
+from .. import catalog
 from ..catalog import NanoDB
 from ..series import DwiSeries
 
@@ -140,9 +141,7 @@ def data_to_series(data, *, metadata="metadata"):
     Rows whose image file is missing are skipped (e.g. outputs that only store derived maps).
     """
     volumes = data.get("volumes", {})
-    rows = dict(data["info"][metadata])
-    if any("protocol" not in row for row in rows.values()):
-        rows = legacy_aim_fields(rows)
+    rows = data_rows(data, metadata=metadata)
 
     protocols = {}
     for name, row in rows.items():
@@ -178,15 +177,15 @@ def load_satmask(table, volumes, shape):
 
 def constant_fields(rows):
     """fields with the same value in all rows (link fields excluded)"""
-    rows = list(rows)
-    if not rows:
-        return {}
-    first = rows[0]
-    return {
-        key: value
-        for key, value in first.items()
-        if key not in LINK_FIELDS and all(key in row and row[key] == value for row in rows[1:])
-    }
+    return catalog.constant_fields(rows, exclude=LINK_FIELDS)
+
+
+def data_rows(data, *, metadata="metadata"):
+    """{image name: row} of handler data, with the link fields (old AIM metadata completed)"""
+    rows = dict(data["info"][metadata])
+    if any("protocol" not in row for row in rows.values()):
+        rows = legacy_aim_fields(rows)
+    return rows
 
 
 def legacy_aim_fields(rows):

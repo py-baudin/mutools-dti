@@ -7,7 +7,7 @@ import tomio
 
 from . import denoise as dn
 from . import plot
-from .catalog import Formatter
+from .catalog import Formatter, NanoDB, constant_fields
 from .series import DwiSeries
 
 LOGGER = logging.getLogger(__name__)
@@ -56,6 +56,8 @@ def denoise(series_list, coeff=1.3, overviews=True):
 ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms
 FIELD_STRENGTH = 2.89  # T
 DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices
+# names of the per-direction DOFS maps: <protocol>_idir<idir>_<map>
+DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 
 
 def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pairs=DOFS_PAIRS, method="fwqpbo"):
@@ -107,7 +109,7 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     maps[name + "_b0_resids"] = volume(b0res["resids"])
 
     pair_name = Formatter("{protocol}_pair{pair:1d}_idir{idir:02d}")
-    dir_name = Formatter("{protocol}_idir{idir:02d}")
+    dir_name = DOFS_DIR_NAME
     # PARITY (B2): the fat-fraction maps of the pairs use this mask, replaced by the last pair's
     # non-saturated mask after each direction
     ffmask = mask
@@ -158,3 +160,76 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
         water = tomio.Volume(np.stack(wmeans, axis=-1), **header)
         water_list.append(DwiSeries(series.name, water, rows, params=dict(series.params)))
     return water_list, maps
+
+
+def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
+    """water series from stored DOFS maps (inverse of the naming in `dofs`).
+
+    rows: {image name: row} of the DOFS input (all readouts and directions), with `protocol` fields
+    maps: {name: volume} holding the `<protocol>_idir<idir><suffix>` maps
+    Returns one series per protocol (STE rows only): one image per direction, rows = first-readout rows
+    named `<protocol>_idir<idir>` (as `dofs` returns).
+    """
+    db = NanoDB(rows)
+    water_list = []
+    for protocol in dict.fromkeys(row["protocol"] for row in db.values()):
+        table, vols = {}, []
+        for idir, group in db(db.protocol == protocol, db.type == "STE").groupby("idir"):
+            name = DOFS_DIR_NAME(protocol=protocol, idir=int(idir))
+            first = min(group.values(), key=lambda row: row["readout"])
+            table[name] = {k: v for k, v in first.items() if k != "protocol"}
+            vols.append(tomio.asvolume(maps[name + suffix]))
+        if not vols:
+            continue
+        signal = tomio.Volume(np.stack(vols, axis=-1), **vols[0].header)
+        params = constant_fields(table.values(), exclude=("protocol", "satmask"))
+        water_list.append(DwiSeries(protocol, signal, table, params=params))
+    return water_list
+
+
+def fit_tensor(series_list, return_lsq=False):
+    """Diffusion tensor fit and metrics, one fit per protocol (sorted by mixing time).
+
+    series_list: magnitude series, one image per diffusion direction (e.g. the DOFS water series); the
+        b-matrices are read from the table (field `bmatrix`, Siemens order). Voxels where the b-min image is
+        not positive are not fitted.
+    Returns maps {name: volume}, names `<protocol>_<map>` (old names); `_lsq` maps with `return_lsq`.
+    """
+    from . import tensor
+    from .bmatrix import siemens_to_rows
+
+    maps = {}
+    for series in sorted(series_list, key=lambda s: s.params.get("mixtime", 0)):
+        title = series.name
+        LOGGER.info("Tensor fit: %s", title)
+        header = series.signal.header
+
+        def volume(arr):
+            return tomio.Volume(np.asarray(arr), **header)
+
+        vols = [np.asarray(series.image(i)) for i in range(len(series))]
+        bmat = siemens_to_rows([row["bmatrix"] for row in series.table.values()])
+        # exclude zero voxels (from saturation)
+        mask = vols[series.bmin()] > 0
+
+        fit = tensor.tensor_calc(vols, bmat, mask=mask, return_lsq=return_lsq)
+        S0, D, resid = fit[-3:]
+        metrics, valid = tensor.dti_metrics(D, mask)
+        if return_lsq:
+            metrics_lsq, _ = tensor.dti_metrics(fit[1], mask)
+            maps[title + "_S0_lsq"] = volume(fit[0])
+            for name in ["MD", "FA", "e1", "e2", "e3"]:
+                maps[title + f"_{name}_lsq"] = volume(metrics_lsq[name])
+
+        maps[title + "_mask"] = volume(mask)
+        maps[title + "_S0_fit"] = volume(S0)
+        # PARITY (B1): tensor and valid voxels written without geometry (plain arrays, as the old code)
+        maps[title + "_tensor"] = D
+        maps[title + "_resids"] = volume(resid)
+        for name in ["MD", "e1", "e2", "e3"]:
+            maps[title + f"_{name}"] = volume(metrics[name])
+        maps[title + "_RD"] = volume(metrics["Drad"])
+        maps[title + "_FA"] = volume(metrics["FA"])
+        # PARITY (B5/D9): named `invalid_voxels`, holds the valid voxels
+        maps[title + "_invalid_voxels"] = valid
+    return maps

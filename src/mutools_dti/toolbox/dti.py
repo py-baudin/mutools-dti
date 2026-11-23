@@ -3,7 +3,7 @@
 import machines as ma
 
 from .dicom import dicom_filter, dicom_loader
-from .handlers import data_to_series, default_handler, series_to_data
+from .handlers import data_rows, data_to_series, default_handler, series_to_data
 
 # dicom filter for dwi
 dicom_filter_dwi = ma.machine(dicom_filter, output="stack_dwi")
@@ -55,3 +55,20 @@ def dti_dofs(data, method):
     # old layout: table rows of the input (STE images), derived maps only
     stes = [s.select(s.table.type == "STE") for s in series_list]
     return series_to_data([s for s in stes if len(s)], maps, images=False)
+
+
+@ma.machine()
+@ma.input("data", "dti_dofs", handler=default_handler)
+@ma.output("dti_fit", handler=default_handler)
+@ma.parameter("avg", default="_wmap_weighted_mean", help="suffix of the DOFS water maps to fit")
+@ma.parameter("testing", bool, default=False, help="also write the log-linear (LSQ) estimates")
+def dti_tensorcalc(data, avg, testing):
+    """Estimate diffusion tensors"""
+    from .. import pipeline
+
+    water = pipeline.dofs_series(data_rows(data), data["volumes"], suffix=avg)
+    for series in water:
+        print(f"Compute tensor for: {series.name}")
+    maps = pipeline.fit_tensor(water, return_lsq=testing)
+    # old layout: the input rows, unchanged
+    return {"volumes": maps, "info": {"metadata": data["info"]["metadata"]}}
