@@ -29,8 +29,7 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   (PARITY: `np.linalg.eig` as the old code: it fixes the sign of `diffusion_direction`), `from_bvec` (b g gᵀ,
   for Phase 9). `tests/test_bmatrix.py`: 5 tests.
 - 2026-11-23: step 4, parity `dwi` passed. `dti-parse` (env `mutools-dti`, 20 s, as the baseline) into
-  `DATA_ROOT
-ew\`; `compare_outputs.py baseline/<ID>/dwi new/<ID>/dwi --extra-keys protocol,satmask`:
+  `DATA_ROOT\new\`; `compare_outputs.py baseline/<ID>/dwi new/<ID>/dwi --extra-keys protocol,satmask`:
   **182/182 pass**; all 181 volumes bit-identical (max abs diff 0, geometry equal), `metadata.yml` equal
   except the 168 `protocol` + 13 `satmask` keys (D23; option `--extra-keys` added to `compare_outputs.py`).
 - Phase 2 done: 26 unit tests pass.
