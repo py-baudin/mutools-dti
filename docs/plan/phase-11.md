@@ -6,7 +6,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 ## Steps
 0. Delete `legacy/` (D22).
 1. Final pass for code left unused by the refactor.
-2. Short user README (install, programs and switches; limited doc), CHANGELOG; version decided by the user.
+2. A single README (user, 2026-11-23): install, programs and switches, and a succinct description of each
+   part of the pipeline (parse, denoise, DOFS, registration, tensor, RPBM/ROI: inputs, method in a few lines
+   with its reference, outputs, voxels it excludes and their labels); CHANGELOG; version decided by the user.
 3. (moved to phase 10a, 2026-11-23: per-voxel tensor solver (B8), RPBM vectorization)
 4. `grep -r mutools src tests pyproject.toml` is empty.
 5. CLI refactor (moved here from phase 7, user 2026-11-23): program set and options reviewed, `dti-process`

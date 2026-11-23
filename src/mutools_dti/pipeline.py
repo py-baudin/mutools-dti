@@ -80,8 +80,7 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     def volume(arr, header=first.signal.header):
         return tomio.Volume(np.asarray(arr), **header)
 
-    # mutable copies; images are views, so that in-place changes are seen by the later steps
-    signals = {s.name: np.array(s.signal) for s in series_list}
+    signals = {s.name: np.asarray(s.signal) for s in series_list}
 
     maps = {}
     # b=0 fat/water separation, first mixing time
@@ -89,9 +88,10 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     LOGGER.info("Fat/water separation (b0): %s", name)
     bmin = min(first.table.unique("bvalue"))
     bmin_pos = [i for i, row in enumerate(first.table.values()) if row["bvalue"] == bmin]
-    bminvols = [signals[name][..., i] for i in bmin_pos]
+    # copies: the twitch NaNs below are for the b0 maps only, not the per-direction DOFS (B4)
+    bminvols = [np.array(signals[name][..., i]) for i in bmin_pos]
     mask = fw.foreground_mask(bminvols)
-    # exclude muscle twitches. PARITY (B4): in place, also seen by the per-direction DOFS below
+    # exclude muscle twitches
     bmin_median = np.median(np.abs(np.stack(bminvols, axis=-1)), axis=-1)
     for vol in bminvols:
         vol[np.abs(vol) < 0.65 * bmin_median] = np.nan

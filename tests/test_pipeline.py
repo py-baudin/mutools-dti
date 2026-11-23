@@ -67,6 +67,29 @@ def test_run_options():
         pipeline.run(series_list, tensor=False, rpbm=True)
 
 
+def test_dofs_twitch_nans_not_in_place(monkeypatch):
+    """B4: the b-min twitch NaNs feed the b0 maps only, not the inputs nor the per-direction DOFS"""
+    from mutools_dti.fatwater import dofs as fw
+
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+        assert any(np.isnan(v).any() for v in volumes)  # twitch exclusion applied here
+        shape = volumes[0].shape
+        return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
+                "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
+                "r2star_unfiltered": np.full(shape, 30.0), "resids": np.zeros(shape)}
+
+    monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
+    series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6))
+    before = [np.array(s.signal) for s in series_list]
+    _, maps = pipeline.dofs(series_list)
+    for s, ref in zip(series_list, before):
+        np.testing.assert_array_equal(np.asarray(s.signal), ref)
+    assert np.asarray(maps["nanmask"]).any()
+    mask = np.asarray(maps["p100_b0_mask"]) > 0
+    for p in (1, 2, 3):
+        assert np.isfinite(np.asarray(maps[f"p100_pair{p}_idir01_wmap"])[mask]).all()
+
+
 def test_first_readout_and_rpbm_mask():
     series_list = synthetic_series(readouts=(2, 1))
     water = pipeline.first_readout(series_list)
