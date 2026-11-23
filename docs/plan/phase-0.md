@@ -64,3 +64,10 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   intel-openmp, mkl_fft 2.1.1, mkl_random 1.3.0, mkl-service 2.5.2: same builds as env `mutools`. `pip check`
   clean. Check: old `dti-parse` run in env `mutools-dti` vs baseline `dwi`: 182/182 files pass, metadata
   included (no sign flips): the envs are numerically equivalent for parse.
+- 2026-11-23: baseline `dti_dofs`, `dti_fit` in `DATA_ROOT\baseline\` (old code, env `mutools`, input = copy of
+  `work/` `dti_registered`): `dti-dofs` 57 s (401 files), `dti-tensor` 17 s (45 files). vs `work/`: same
+  deviations as the pre-plan run (DOFS: a few hundred voxels, r2star 91 NaN mismatches, B0map max abs 2.51;
+  fit: 38–48 NaN mismatches per map following DOFS, p99 rel ≤ 2e-11). Env check: the same old code run in env
+  `mutools-dti` reproduces both targets exactly (401/401, 45/45 at `rtol=1e-9`), so parity for phases 4–5 can
+  use strict tolerances. `compare_outputs.py` now forces UTF-8 stdout (crashed on `≠` when redirected on
+  Windows). machines `-d path=` rejects absolute Windows paths: use a relative workdir.
