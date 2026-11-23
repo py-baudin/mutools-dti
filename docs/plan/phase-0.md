@@ -45,3 +45,18 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   depends on the numpy/LAPACK build. The comparison stays strict: baseline and new code run with the same
   pinned libraries; if flips appear in parity, check `inv_bmatrix` sign handling (fix after parity: fix a
   sign convention).
+- 2026-11-23: baseline `dwi`, `dti_denoised` in `DATA_ROOT\baseline\` (old code from a detached worktree of
+  `main` on `PYTHONPATH`; logs in `DATA_ROOT\parity\baseline_logs\`, not in `baseline\`, which machines parses
+  as targets). `dwi` 21 s, `dti_denoised` 2 min 11 s under cProfile (pre-plan run: 4 min 25 s; the "~170 s
+  outside the computation" did not reproduce). vs `work/`: all volumes pass `rtol=1e-9`; same 12
+  `diffusion_direction` sign flips as the pre-plan run; denoise PNG names differ (`-original` vs
+  `-not-denoised`). Commands and versions in `make_baseline.md`.
+- 2026-11-23: denoise profile: cProfile misattributes time across the machines worker thread (joins/locks
+  dominate `cumtime`). `tottime` hot spots: `lpca._khi` 17 s, `eigh` 11 s, `select_patches` 11 s,
+  `pca_denoise` 10 s, `merge_patches` 9 s, `zlib.compress` (mha write) 8 s, ~2M `np.all` calls 5 s; ≈70 s of
+  131 s. Precise breakdown with explicit timers in phase 3.
+- 2026-11-23: **env `mutools` actually runs numpy 2.4.2** (conda `numpy-base` + MKL 2025.0.0); `pip freeze`
+  and `conda list` show 2.1.3 from a stale pip dist-info. The pin of env `mutools-dti` to numpy 2.1.3 (pip
+  wheel, OpenBLAS) therefore does not match the baseline (version and LAPACK backend; the backend can flip
+  eigenvector signs in `inv_bmatrix`). Other pins (scipy, numba, llvmlite, SimpleITK) match. Fix: pending
+  user decision.
