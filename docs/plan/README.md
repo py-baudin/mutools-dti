@@ -77,7 +77,7 @@ commit; the commit message names the step.
 - B1 geometry: done (2026-11-23), values identical, geometry only
 - B2 mask overwrite: done (2026-11-23), only 6 `_ffmap` maps change
 - B3 R2* double filter: done (2026-11-23), FA +0.001, wmean +1 to 5 %
-- B4 in-place NaNs: done (2026-11-23), tm100 only; +2718 twitch voxels in the tm100 tensor mask (keep or exclude: decided in the audit)
+- B4 in-place NaNs: done (2026-11-23), tm100 only; +2718 voxels in the tm100 tensor mask (old accidental exclusion; twitch rule decided in the audit)
 - B5/D9 `valid_voxels`: todo
 - B6 weighted-mean normalisation: moved to phase 10a (DOFS weighted averaging revised, user)
 - Masked voxels: audit of every exclusion along the chain (cause, why): todo

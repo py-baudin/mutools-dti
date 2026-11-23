@@ -21,8 +21,9 @@ step is tracked, with a label for its cause. Steps:
 1. Audit: a table in this file of every place a voxel is excluded, zeroed, set to NaN or clipped, from the
    reader to RPBM: stage, condition, why (SNR, muscle twitch, saturation, background, fit failure...), effect
    (NaN / 0 / dropped from a mask), and whether later stages see it. Known so far: reader saturation masks;
-   denoising mask; b-min twitch exclusion (`|v| < 0.65 median`; b0 maps only since B4, before it also
-   dropped the voxels from the tm100 tensor mask: decide if that exclusion is wanted); DOFS foreground mask; fwqpbo mask;
+   denoising mask; b-min twitch exclusion (`|v| < 0.65 median`; recorded per readout in `nanmask`; b0
+   maps only since B4, before it dropped by accident the voxels with all pairs hit from the tm100 tensor
+   mask: decide whether a twitch exclusion is wanted and its rule); DOFS foreground mask; fwqpbo mask;
    `wmap/fmap > 5e4` clipping; per-pair saturation in the averaging; NaN weights (B6); tensor mask (`bmin > 0`
    / Otsu); invalid tensors (`valid_voxels`, B5/D9); RPBM mask / QC. To complete by reading the code.
 2. Cause labels: one label value per cause (table of labels in this file and in the code); each stage
@@ -76,13 +77,15 @@ in the mask, NaN count). Reference before any fix: `p8\0-ref` (code at `v2.0.dev
   images (b0 maps only); the per-direction DOFS reads the input signals unchanged. Test
   `test_dofs_twitch_nans_not_in_place` (fails on the old code). `p8\4-B4` vs `p8\3-B3`: only `tm100`
   changes. `dti_dofs`: 14 files, all `tm100_idir01` (pair maps: bit-identical where both are finite, only
-  NaN voxels added; means and weights change). Before, the leaked NaNs made `tm100_idir01_wmap_mean` 0 at the
-  twitch voxels, which dropped them from the tensor mask (`bmin > 0`): mask 36800 → 39518 voxels (+2718,
-  none removed). The added voxels look unreliable (idir01 water median 79 vs 615, FA median 0.53, 65 voxels
+  NaN voxels added; means and weights change). Before, the leaked NaNs made `tm100_idir01_wmap_mean` 0 where
+  all three pairs had a NaN echo, which dropped those voxels from the tensor mask (`bmin > 0`): mask 36800 →
+  39518 voxels (+2718, none removed). Not a twitch criterion: `nanmask` (4D, one channel per b-min readout,
+  written in `dti_dofs` only, read by no later stage) flags 41059 voxels (19885 in the b0 mask); 14297 of
+  them were already in the old tensor mask (a finite mean from the pairs left), 17015 in the new one. The added voxels look unreliable (idir01 water median 79 vs 615, FA median 0.53, 65 voxels
   > 1e4, max 4.95e4 just under the `5e4` clipping). On the old mask: wmean unchanged (389.19 → 389.02), FA
   0.2929 → 0.3001, MD 1.4262 → 1.4173, RD 1.2133 → 1.1946 (the weighted-mean smoothing spreads the change to
-  neighbours). **Open (user: defer to the audit)**: whether twitch voxels are excluded from the tensor mask
-  on purpose (a `twitch` cause label).
+  neighbours). **Open (user: defer to the audit)**: whether twitch voxels are excluded from the tensor fit
+  on purpose, and by which rule (any / all / k flagged readouts; a `twitch` cause label built from `nanmask`).
 
 | snapshot | protocol | FA | MD | RD | wmean | wmean NaN |
 |---|---|---|---|---|---|---|
