@@ -8,6 +8,16 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 `dropped (why)`. At the end of a step: its status line here and its decisions in the phase file, in the same
 commit; the commit message names the step.
 
+## Next (2026-11-23)
+- Start phase 9: generic Bruker module in **tomio** (repo `Dev\tomio`, currently on branch `elastix-next`
+  @ `da00ff3`, clean; ask the user which branch to work on), then `check_bruker.py` on all scans, then
+  `readers/bruker.py` here. Requirements and the study survey: phase-9.md.
+- Pending in the background: old-code `dti_rpbm` baseline (phase 6 step 0), PID 23060, started 16:38, env
+  `mutools`; log `DATA_ROOT\parity\baseline_logs\dti-rpbm.log`, output `DATA_ROOT\baseline\<ID>\dti_rpbm`.
+  Check: `Get-Process -Id 23060` / the log's last line. When done: parity `dti_rpbm` (phase 6 step 4), then
+  phase 7 "Parity reached" (ask about tag `v2.0.dev1`).
+- `dti-process` blocked on multi-output machines (phase 7).
+
 ## Phase 0 — [Setup and baseline](phase-0.md)
 - Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7
 - Old `dti-dofs` determinism check: done (2026-11-23), deterministic
