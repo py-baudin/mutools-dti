@@ -30,5 +30,8 @@ mutools-dti = "mutools_dti.toolbox.toolbox:toolbox.cli"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"mutools_dti.toolbox" = ["label_files/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

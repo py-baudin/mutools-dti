@@ -70,4 +70,10 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   `make_checkboard`, same pattern: im2 at the origin), `plot_profiles` (same figure, axes API, no global
   `plt.sca`). Pillow fix (phase 3 note): `uint8` instead of the old `int8` cast + `mode="L"` (refused by
   Pillow 13; also wrapped values > 127). PNGs are not compared by the parity check. `tests/test_plot.py`: 3.
+- 2026-11-23: step 8 done. The 9 `labels_<name>.txt` files of `mutools.toolbox.common.labels` copied to
+  `toolbox/label_files/` (package data in `pyproject.toml`; folder not named `labels/` to avoid a clash with
+  `labels.py`); `toolbox/labels.py`: `auto_labels(expr, required)` (same rule: file name equals the target
+  index, case-insensitive), `available()`. Note: with the AIM index (`aim.pat001.v1_bl.20200220`) no file
+  matches, so the old `dti-roi` needs `--labels` or `--no-labels`; `work/roi_dti/labels.txt` has the
+  contents of `labels_leg.txt` (= `labels_legs.txt`). `tests/test_labels.py`: 1.
 

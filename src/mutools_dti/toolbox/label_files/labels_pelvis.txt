@@ -1,0 +1,42 @@
+################################################
+# ITK-SnAP Label Description File
+# File format: 
+# IDX   -R-  -G-  -B-  -A--  VIS MSH  LABEL
+# Fields: 
+#    IDX:   Zero-based index 
+#    -R-:   Red color component (0..255)
+#    -G-:   Green color component (0..255)
+#    -B-:   Blue color component (0..255)
+#    -A-:   Label transparency (0.00 .. 1.00)
+#    VIS:   Label visibility (0 or 1)
+#    IDX:   Label mesh visibility (0 or 1)
+#  LABEL:   Label description 
+################################################
+    0     0    0    0        0  0  0    "Clear Label"
+    1   255    0    0        1  1  1    "NOISE"
+    2     0  255    0        1  1  1    "GMX_R"
+    3     0    0  255        1  1  1    "GME_R"
+    4   255  255    0        1  1  1    "GMI_R"
+    5     0  255  255        1  1  1    "PS_R"
+    6   255    0  255        1  1  1    "ER_R"
+    7     0  255    0        1  1  1    "GMX_L"
+    8     0    0  255        1  1  1    "GME_L"
+    9   255  255    0        1  1  1    "GMI_L"
+   10   210  180  140        1  1  1    "PS_L"
+   11   102  205  170        1  1  1    "ER_L"
+   12     0    0  128        1  1  1    "TFL_R"
+   13     0  139  139        1  1  1    "TFL_L"
+   14    46  139   87        1  1  1    "GLU_R"
+   15   255  228  225        1  1  1    "IPS_R"
+   16   106   90  205        1  1  1    "RAC_R"
+   17    46  139   87        1  1  1    "GLU_L"
+   18   255  228  225        1  1  1    "IPS_L"
+   19   106   90  205        1  1  1    "RAC_L"
+   20   255  250  250        1  1  1    "MFI_R"
+   21   255  250  250        1  1  1    "MFI_L"
+   22   218  112  214        1  1  1    "LGI_R"
+   23   218  112  214        1  1  1    "LGI_L"
+   24   255  182  193        1  1  1    "ICL_R"
+   25   255  182  193        1  1  1    "ICL_L"
+   26   255  235  205        1  1  1    "CL_R"
+   27   255  235  196        1  1  1    "CL_L"

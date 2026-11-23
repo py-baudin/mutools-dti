@@ -27,7 +27,7 @@ commit; the commit message names the step.
 - tomio T1 fix (+ test in tomio), T2 checked: done (2026-11-23)
 - `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: done (2026-11-23)
 - `plot.py`: done (2026-11-23)
-- `toolbox/labels.py`: todo
+- `toolbox/labels.py`: done (2026-11-23)
 - machines mechanism for `--input` (D8): todo
 - `CHANGELOG.md`: todo
 
