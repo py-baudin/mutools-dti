@@ -81,7 +81,8 @@ commit; the commit message names the step.
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)
 - Input format and scan subset: done (2026-11-23): ParaVision via a tomio Bruker module, scans 21/23/22, `--scans`/`--match` selector
-- tomio Bruker module (`2dseq`, `visu_pars`, `method`) + tests in tomio: todo
+- tomio Bruker module, generic (any JCAMP-DX header, any `2dseq` → `tomio.Volume`) + tests in tomio: todo
+- Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): todo
 - Reader + dummy-data test: todo
 - `dti-process --no-dofs --no-register` on the subset: todo
 - Sanity checks + results note: todo

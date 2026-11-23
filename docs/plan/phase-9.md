@@ -54,5 +54,36 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
      used. D11 (`dti-parse --source ... bruker`) adapted: the DICOM loader does not apply, so the ParaVision
      path gets its own loader/filter machines feeding the same `dwi` target (program name settled at
      implementation, e.g. `dti-parse` with `--source bruker` choosing the chain, or `dti-parse-bruker`).
+  2b. (user) The tomio Bruker module must be **generic**, not DTI-specific: at minimum, read any header
+     file (JCAMP-DX: `method`, `acqp`, `visu_pars`, `reco`, ... → dicts with typed values and arrays) and give
+     a `tomio.Volume` for any image file (`2dseq`), with geometry. DTI knowledge (b-matrices, SE/STE) stays
+     in `readers/bruker.py` here. Validated on **all the scans of the study**, not only the DTI ones.
+     Survey of the study (2026-11-23, `visu_pars`), the cases the module must handle:
+
+     | scans | method | core dim / size | word type | frame groups (`VisuFGOrderDesc`) |
+     |---|---|---|---|---|
+     | 2, 4 | FLASH localizer | 2D 192² | 16-bit int | 15 slices (`FG_SLICE`; 3 orientations: per-frame orientation) |
+     | 5 | FieldMap | 3D 64³ | 32-bit int | none |
+     | 6 | STEAM (spectroscopy) | 1D 2048 | 16-bit int | none: not an image → clear error or plain array, no DICOM export |
+     | 8, 14, 38 | RAREVTR | 2D 64² | 16-bit int | 7 `FG_MOVIE` (TR series) |
+     | 9, 39 | MSME | 2D 128² | 16-bit int | 64 `FG_ECHO` × 6 `FG_SLICE` (echo fastest) |
+     | 10, 11 | MRF (user method) | 3D 128²×32, 192²×32 | 16-bit int | 2–3 `FG_CYCLE` |
+     | 12, 13 | MRF (user method) | 3D 128²×16 | 16-bit int | none |
+     | 16, 18, 19, 35, 36 | CEST RARE (user method) | 2D 64² | 16-bit int | 23–31 `FG_CYCLE` |
+     | 17 | CEST RARE | — | — | no reconstruction (`pdata/` empty): reported, not a crash |
+     | 20–27 | DtiEpi | 2D 96² | 16-bit int | 5 `FG_SLICE` × 14 (or 3) `FG_DIFFUSION` |
+     | 28, 30–33 | FLASH single slice | 2D 128² | 16-bit int | none |
+
+     Requirements from this: word types and byte order (`VisuCoreWordType`, `VisuCoreByteOrder`); per-frame
+     slope/offset (`VisuCoreDataSlope`, `VisuCoreDataOffs`) → float values; frame groups → extra axes in
+     `VisuFGOrderDesc` order (slices stacked into the 3rd spatial axis when they are parallel and evenly
+     spaced; otherwise one volume per slice package / orientation); geometry from `VisuCoreExtent`,
+     `VisuCorePosition`, `VisuCoreOrientation` (+ slice gap/thickness), in the same patient frame as the
+     DICOM reader; complex frame types (`VisuCoreFrameType`) supported even if absent here.
+     **Check on every scan**: `tomio` volume vs the scan's DICOM export (`pdata/1/dicom`, read with
+     dicomstack): same shape after grouping, pixel values × rescale equal (rel 1e-6), same spacing, origin
+     and orientation; scan 6 (no DICOM) and 17 (no `2dseq`) handled explicitly. Tests in tomio use small
+     synthetic ParaVision folders (no real data in the repo); the whole-study check is a script outside the
+     repos (`DATA_ROOT\parity\check_bruker.py`), results table in this file.
   3. `DATA_ROOT\data\20261118_090141_test_mrf_vivo2_1_1\` is the same study as the one in
      `mou004.20261118\DICOM\`: use the `mou004.20261118` path (machines index `mou004.20261118`).
