@@ -195,6 +195,7 @@ src/mutools_dti/
         dti.py        # thin machines wrappers (same program/target names)
         toolbox.py    # Toolbox, CLI entry point (unchanged)
 tests/                # unit tests, dummy data only
+legacy/               # old package, read-only reference (D22), deleted in Phase 11
 ```
 Outside the repo, in `DATA_ROOT\parity\` (D19): `compare_outputs.py`, `make_baseline.md`, `run_parity.py`
 (stage-wise and end-to-end comparisons), `run_old_rpbm.py`.
@@ -284,8 +285,8 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D1 | branch | `refactor` from `main`; commits only after the user agrees |
 | D2 | package / CLI / program / target names | unchanged (`mutools_dti`, `mutools-dti`); exception (user, 2026-11-23): target `dwi` renamed `dti_parsed` in Phase 8, after parity (image names `dwi_ste_...` unchanged) |
 | D3 | fwqpbo | temporary extra `fwqpbo = ["mutools"]`, lazy import in `fatwater/fwqpbo.py` only; replaced in Phase 10b |
-| D4 | unused code | deleted in Phase 1, not ported |
-| D5 | `simple-ivim` | deleted in Phase 1 |
+| D4 | unused code | not ported (D22) |
+| D5 | `simple-ivim` | not ported (D22) |
 | D6 | RPBM parity | old code run with `np.random.seed(0)`; new code `seed=0` |
 | D7 | output names for dataset 1 | identical to the old ones until D18 is decided |
 | D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (§3.3) |
@@ -302,6 +303,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D19 | parity scripts and baseline | outside the repo: `DATA_ROOT\parity\`, `DATA_ROOT\baseline\` |
 | D20 | `register` default | `False` until Phase 10, then `True` |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |
+| D22 | rewrite method (user, 2026-11-23) | new `src/mutools_dti` written from scratch; old package moved to `legacy/mutools_dti` (read-only reference, outside `src/`: not importable, not tested, not packaged), deleted in Phase 11 |
 
 ## 8. Baseline timings and reproducibility
 

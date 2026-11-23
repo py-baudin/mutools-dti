@@ -1,7 +1,7 @@
 # Instructions for Claude — mutools-dti
 
 Refactor in progress on branch `refactor`: start with [docs/plan/README.md](../docs/plan/README.md)
-(index and status), then the file of the current phase only. Global design and decisions D1–D21:
+(index and status), then the file of the current phase only. Global design and decisions D1–D22:
 [docs/plan/overview.md](../docs/plan/overview.md) (grep the section needed).
 
 ## Working rules
@@ -68,6 +68,8 @@ Refactor in progress on branch `refactor`: start with [docs/plan/README.md](../d
 ## Project rules
 
 - Keep the `machines` API (toolbox, program and target names, CLI `mutools-dti`).
+- `legacy/mutools_dti`: old code, read-only reference (D22); never edit, import or test it. Deleted in
+  phase 11.
 - No new `mutools` imports. Only `src/mutools_dti/fatwater/fwqpbo.py` may import `mutools` (temporary,
   replaced in phase 10b).
 - I/O, interpolation, registration: `tomio`; DICOM: `dicomstack`. Fix their bugs in their repos (with a

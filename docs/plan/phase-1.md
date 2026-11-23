@@ -4,7 +4,9 @@ Status: see [README.md](README.md). Context, data model, parity method and globa
 Each phase ends with: unit tests pass, the phase's parity check passes (or deviations are written here), status line in README updated, commit proposed to the user.
 
 ## Steps
-1. Delete unused code (D4, D5).
+1. New package from scratch (D22): `git mv src/mutools_dti legacy/mutools_dti` (old test to `legacy/test/`);
+   new `src/mutools_dti` with an empty machines toolbox (CLI loads, no programs). Unused code (D4, D5) is
+   simply not ported.
 2. `pyproject.toml` only (drop `setup.cfg`), version `2.0.dev0`; deps `numpy`, `scipy`, `tomio>=0.2`,
    `dicomstack>=2.0`, `machines`, `matplotlib`, `pillow`, `pyyaml`; extras `fwqpbo = ["mutools>=2.6.dev11"]`
    (temporary), `test = ["pytest"]`. Entry point unchanged.
@@ -21,4 +23,11 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 
 ## Decisions and measurements
 
-(none yet)
+- 2026-11-23 (user): D22, rewrite in a new `src/` instead of editing the old code in place (old package ~2.2k
+  lines, almost every module split, renamed or replaced). Done: old package and `test/mutools_dti/test_utils.py`
+  moved to `legacy/` (+ `legacy/README.md`); new `src/mutools_dti/{__init__,toolbox/__init__,toolbox/toolbox}.py`
+  (toolbox with the old name/description/config, no programs). Each phase adds its programs to the new
+  `toolbox/dti.py`; `dti-register`/`dti-regmaskSNR` are missing until phase 10. Checked in env `mutools-dti`:
+  `import mutools_dti` resolves to the new `src/`, `mutools-dti --help` runs. Env `mutools` (editable install
+  of this repo) now also sees the new package: old-code runs must keep the `main` worktree on `PYTHONPATH`
+  (as `make_baseline.md` already does). New tests go to `tests/` (overview §3.2).
