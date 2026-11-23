@@ -14,6 +14,7 @@ the rewrite reaches parity.
 - `plot.py`: overview images, checkerboard, intensity profiles.
 - Label files shipped in `toolbox/label_files/` (`toolbox/labels.py`).
 - Unit tests in `tests/` (synthetic data only).
+- `dti-parse --source auto|aim`; readers in `readers/` (Siemens AIM STE); `bmatrix.py`.
 
 ### Changed
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
@@ -21,5 +22,6 @@ the rewrite reaches parity.
 - `Formatter` accepts formats with literal text after the last field.
 
 ### Removed
+- `dti-parse --which` (only STE was implemented).
 - Unused code (not ported): `b0corr`, `snrcalc`, `quantize_matrices`, tensor stats, commented SE/noise parsers,
   `simple-ivim`.

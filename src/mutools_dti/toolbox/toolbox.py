@@ -7,7 +7,14 @@ matplotlib.use("Agg")
 
 import machines as ma
 
+from . import dti
+
 toolbox = ma.Toolbox("Mutools-DTI")
+
+# Diffusion
+group = "Diffusion"
+toolbox.add_program("dti-parse", dti.prog_parse_dti, group=group)
+
 toolbox.description = "Mutools for DWI/DTI data"
 toolbox.name = "MuTools-DIT"
 toolbox.meta["DEFAULT_CONFIG"] = "mutools.yml"

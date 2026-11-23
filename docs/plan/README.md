@@ -32,10 +32,10 @@ commit; the commit message names the step.
 - `CHANGELOG.md`: done (2026-11-23)
 
 ## Phase 2 — [Parse, Siemens AIM](phase-2.md)
-- Local `dicom_loader` / `dicom_filter`: todo
-- `readers/siemens_aim.py` (+ dicomstack checks T3): todo
-- `bmatrix.py` + tests: todo
-- Parity `dwi`: todo
+- Local `dicom_loader` / `dicom_filter`: done (2026-11-23)
+- `readers/siemens_aim.py` (+ dicomstack checks T3): done (2026-11-23)
+- `bmatrix.py` + tests: done (2026-11-23)
+- Parity `dwi`: done (2026-11-23)
 
 ## Phase 3 — [Denoise](phase-3.md)
 - `denoise.py` + tests: todo

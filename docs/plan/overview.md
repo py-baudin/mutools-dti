@@ -234,7 +234,8 @@ baseline for `dwi`/`dti_denoised` but differs in a few hundred DOFS voxels (§8)
   `~noreg`; compared with `dti-process --no-register`.
 - `compare_outputs.py REF NEW [--rtol] [--atol]`: same file list; per volume: shape, NaN/-1 mask agreement,
   max abs diff, max and 99th-percentile rel diff inside the finite mask; `metadata.yml` key by key (floats
-  with tolerance). Markdown table, non-zero exit code on failure. Reads integer volumes without `nan_as`
+  with tolerance). Markdown table, non-zero exit code on failure. `--extra-keys protocol,satmask`: yaml keys allowed in NEW only
+  (D23; added in Phase 2). Reads integer volumes without `nan_as`
   until T1 is fixed.
 - Tolerances:
 
