@@ -3,7 +3,7 @@
 import machines as ma
 
 from .dicom import dicom_filter, dicom_loader
-from .handlers import data_rows, data_to_series, default_handler, series_to_data
+from .handlers import data_rows, data_to_series, default_handler, load_satmask, series_to_data
 
 # dicom filter for dwi
 dicom_filter_dwi = ma.machine(dicom_filter, output="stack_dwi")
@@ -43,14 +43,19 @@ def dti_denoise(data, coeff):
 
 
 @ma.machine()
-@ma.input("data", "dti_registered", handler=default_handler)
+@ma.input("input", ["dti_registered", "dti_denoised", "dwi"], handler=default_handler, default="dti_registered")
+@ma.input("parsed", "dwi", handler=default_handler)
 @ma.output("dti_dofs", handler=default_handler)
 @ma.parameter("method", ma.Choice(["fwqpbo"]), default="fwqpbo", help="b0 fat/water separation method")
-def dti_dofs(data, method):
+def dti_dofs(input, parsed, method):
     """Dixon olefinic fat suppression"""
     from .. import pipeline
 
-    series_list, _ = data_to_series(data)
+    series_list, _ = data_to_series(input)
+    for series in series_list:
+        if series.satmask is None:
+            # e.g. `dti_denoised`: the saturation masks stay in `dwi`
+            series.satmask = load_satmask(series.table, parsed["volumes"], series.signal.shape)
     _, maps = pipeline.dofs(series_list, method=method)
     # old layout: table rows of the input (STE images), derived maps only
     stes = [s.select(s.table.type == "STE") for s in series_list]
@@ -58,20 +63,27 @@ def dti_dofs(data, method):
 
 
 @ma.machine()
-@ma.input("data", "dti_dofs", handler=default_handler)
+@ma.input(
+    "input", ["dti_dofs", "dti_registered", "dti_denoised", "dwi"], handler=default_handler, default="dti_dofs"
+)
 @ma.output("dti_fit", handler=default_handler)
 @ma.parameter("avg", default="_wmap_weighted_mean", help="suffix of the DOFS water maps to fit")
 @ma.parameter("testing", bool, default=False, help="also write the log-linear (LSQ) estimates")
-def dti_tensorcalc(data, avg, testing):
-    """Estimate diffusion tensors"""
+def dti_tensorcalc(input, avg, testing):
+    """Estimate diffusion tensors (input other than dti_dofs: magnitude of the first readout)"""
     from .. import pipeline
 
-    water = pipeline.dofs_series(data_rows(data), data["volumes"], suffix=avg)
+    series_list, _ = data_to_series(input)
+    if series_list:
+        # input with images (not DOFS maps)
+        water = pipeline.first_readout(series_list)
+    else:
+        water = pipeline.dofs_series(data_rows(input), input["volumes"], suffix=avg)
     for series in water:
         print(f"Compute tensor for: {series.name}")
     maps = pipeline.fit_tensor(water, return_lsq=testing)
     # old layout: the input rows, unchanged
-    return {"volumes": maps, "info": {"metadata": data["info"]["metadata"]}}
+    return {"volumes": maps, "info": {"metadata": input["info"]["metadata"]}}
 
 
 @ma.machine()
@@ -100,7 +112,7 @@ def dti_roi(data, labels, no_labels):
 
 @ma.machine()
 @ma.input("data", "dti_fit", handler=default_handler)
-@ma.input("mask", "dti_denoised", handler=default_handler)
+@ma.input("mask", ["dti_denoised", "dwi"], handler=default_handler, default="dti_denoised")
 @ma.output("dti_rpbm", handler=default_handler)
 @ma.parameter("difftimes", default=None, help="diffusion times in ms, comma-separated (default: mixtime + 16.3)")
 @ma.parameter("QC", bool, default=False, help="fit voxels with a decreasing RD instead of the denoising mask")
@@ -117,9 +129,13 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
     rows = data_rows(data)
     mixtimes = {row["protocol"]: row["mixtime"] for row in rows.values()}
     first = min(mixtimes, key=lambda p: mixtimes[p])
-    # denoising foreground mask: first protocol, first readout
+    # denoising foreground mask: first protocol, first readout; computed if absent (e.g. `--mask dwi`)
     mask_rows = data_rows(mask)
     mask_name = f"{first}_ro{min(r['readout'] for r in mask_rows.values() if r['protocol'] == first):02d}_mask"
+    if mask_name in mask["volumes"]:
+        mask_vol = mask["volumes"][mask_name]
+    else:
+        mask_vol = pipeline.rpbm_mask(data_to_series(mask)[0])
 
     dictionary = None
     if fit_method == "dictionary" and RPBM_dict:
@@ -131,7 +147,7 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
     maps = pipeline.rpbm(
         data["volumes"],
         mixtimes,
-        mask["volumes"][mask_name],
+        mask_vol,
         difftimes=difftimes,
         method=fit_method,
         dictionary=dictionary,

@@ -25,6 +25,11 @@ the rewrite reaches parity.
   `pipeline.rpbm`): `--seed` (reproducible runs; B7), `--difftimes` default = mixing time + 16.3 ms,
   `--fit-method dictionary|lsq`, `--RPBM-dict` dictionary `.npz` (old files still load).
 - `dti-roi` on `DwiSeries` (`pipeline.roi`).
+- `pipeline.run`: chains the stages with switches (`denoise`, `register` (not yet), `dofs`, `tensor`,
+  `rpbm`); DOFS skipped for single-readout protocols (tensor then fitted on the first-readout magnitude).
+- Upstream target choice on the step programs: `dti-dofs --input dti_registered|dti_denoised|dwi`,
+  `dti-tensor --input dti_dofs|dti_registered|dti_denoised|dwi`, `dti-rpbm --mask dti_denoised|dwi`. Use
+  `--branch` for a non-default chain (the output target does not record the choice).
 - Authors in `pyproject.toml` and LICENSE: Pierre-Yves Baudin and Susanne S. Rauh.
 
 ### Changed

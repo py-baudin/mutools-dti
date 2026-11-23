@@ -1,6 +1,7 @@
 """Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
 
 import logging
+import sys
 
 import numpy as np
 import tomio
@@ -302,6 +303,84 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
     maps["finite_mask"] = volume(finite_mask)
     maps["valid_mask"] = volume(valid_mask)
     return maps
+
+
+def first_readout(series_list):
+    """magnitude series of the first readout of each protocol (tensor input when DOFS is skipped)
+
+    One image per direction for AIM data (rows of the first readout kept). Saturated voxels are not excluded.
+    """
+    out = []
+    for series in series_list:
+        readout = min(series.table.unique("readout"))
+        group = series.select(series.table.readout == readout)
+        signal = tomio.Volume(np.abs(np.asarray(group.signal)), **group.signal.header)
+        out.append(group.with_signal(signal))
+    return out
+
+
+def rpbm_mask(series_list):
+    """RPBM fit mask: foreground of the b-min image, first readout of the smallest mixing time
+
+    (the `<protocol>_ro<readout>_mask` map of `denoise`, computed on the images before denoising)
+    """
+    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
+    readout = min(series.table.unique("readout"))
+    group = series.select(series.table.readout == readout)
+    return dn.foreground_mask(group.image(group.bmin()))
+
+
+def run(
+    series_list,
+    *,
+    denoise=True,
+    register=False,
+    dofs=True,
+    tensor=True,
+    rpbm=False,
+    coeff=1.3,
+    dofs_params=None,
+    rpbm_params=None,
+):
+    """chain the processing stages, with switches for the optional blocks (overview §3.3)
+
+    series_list: parsed series (target `dwi`)
+    dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on
+        the magnitude of the first readout (`first_readout`)
+    rpbm: needs `tensor`; mask from `rpbm_mask`
+    coeff: LPCA coefficient; dofs_params, rpbm_params: keyword arguments of `dofs` and `rpbm`
+    Returns {stage: output}, stages run only:
+        "denoise": (series list, maps, images), "dofs": (water series list, maps), "tensor": maps,
+        "rpbm": maps
+    """
+    stages = sys.modules[__name__]  # the switches shadow the stage functions
+    if register:
+        raise NotImplementedError("registration is not ported yet (phase 10)")
+    if rpbm and not tensor:
+        raise ValueError("rpbm needs the tensor fit")
+
+    results = {}
+    current = series_list
+    if denoise:
+        results["denoise"] = stages.denoise(current, coeff=coeff)
+        current = results["denoise"][0]
+
+    if dofs and any(len(s.table.unique("readout")) < 2 for s in current):
+        LOGGER.info("DOFS skipped: single-readout protocol(s)")
+        dofs = False
+    if dofs:
+        results["dofs"] = stages.dofs(current, **(dofs_params or {}))
+        water = results["dofs"][0]
+    else:
+        water = first_readout(current)
+
+    if tensor:
+        results["tensor"] = fit_tensor(water)
+    if rpbm:
+        mixtimes = {s.name: s.params["mixtime"] for s in water}
+        mask = rpbm_mask(series_list)
+        results["rpbm"] = stages.rpbm(results["tensor"], mixtimes, mask, **(rpbm_params or {}))
+    return results
 
 
 def roi(series_list):

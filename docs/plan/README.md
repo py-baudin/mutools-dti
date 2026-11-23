@@ -61,11 +61,12 @@ commit; the commit message names the step.
 - Parity `dti_rpbm`, `roi_dti`: `roi_dti` done (2026-11-23); `dti_rpbm` waits for the baseline
 
 ## Phase 7 — [Switches, end-to-end parity without registration](phase-7.md)
-- `pipeline.run` + `dti-process` (switches) + smoke test: todo
-- `--input` on step programs: todo
-- `dti-process --no-register` vs `~noreg` baseline: todo
-- `--no-denoise`, `--no-dofs` runs checked: todo
-- Parity reached: todo
+- `pipeline.run` (switches) + smoke test: done (2026-11-23)
+- `dti-process`: blocked (on multi-output machines, user)
+- `--input` on step programs: done (2026-11-23)
+- End-to-end `--no-register` vs `~noreg` baseline: done with the step programs (2026-11-23); rerun with `dti-process` when it exists
+- `--no-denoise`, `--no-dofs` runs checked: done with the step programs (2026-11-23)
+- Parity reached: todo (waits for the `dti_rpbm` parity, phase 6; tag `v2.0.dev1` to ask)
 
 ## Phase 8 — [Post-parity fixes](phase-8.md)
 - B1 geometry: todo
