@@ -84,4 +84,6 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   saturation masks of `dwi` when not reading `dti_registered`) gets a fixed second input (Phase 7).
 - 2026-11-23: step 10 done. `CHANGELOG.md` with an `Unreleased (2.0.dev0)` section.
 - Phase 1 done: 21 unit tests pass (env `mutools-dti`). No parity check in this phase.
+- 2026-11-23 (user): duplicate label files removed: `labels_legs.txt` (= `labels_leg.txt`) and
+  `labels_thighs.txt` (= `labels_thigh.txt`), byte-identical; 7 label files shipped.
 
