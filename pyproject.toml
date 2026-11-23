@@ -1,4 +1,34 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
+[project]
+name = "mutools-dti"
+version = "2.0.dev0"
+description = "Muscle DTI processing pipeline (parse, denoise, DOFS, tensor fit, RPBM, ROI)"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "scipy",
+    "tomio>=0.2",
+    "dicomstack>=2.0",
+    "machines",
+    "matplotlib",
+    "pillow",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+# temporary: fat/water separation via mutools' fwqpbo until phase 10b
+fwqpbo = ["mutools>=2.6.dev11"]
+test = ["pytest"]
+
+[project.scripts]
+mutools-dti = "mutools_dti.toolbox.toolbox:toolbox.cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

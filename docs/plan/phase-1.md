@@ -31,3 +31,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   `import mutools_dti` resolves to the new `src/`, `mutools-dti --help` runs. Env `mutools` (editable install
   of this repo) now also sees the new package: old-code runs must keep the `main` worktree on `PYTHONPATH`
   (as `make_baseline.md` already does). New tests go to `tests/` (overview §3.2).
+- 2026-11-23: step 2 done. `pyproject.toml` (setuptools, `packages.find` in `src`, pytest `testpaths =
+  ["tests"]`), `setup.cfg` and stale `src/mutools_dti.egg-info` removed; deps unpinned except `tomio>=0.2`,
+  `dicomstack>=2.0` (versions in env `mutools-dti`: numpy 2.4.2, scipy 1.17.1, tomio 0.2.0, dicomstack 2.0.0,
+  machines 1.4.dev14, matplotlib 3.11.2, pillow 13.0.0, pyyaml 6.0.4). Reinstalled editable `--no-deps` in env
+  `mutools-dti`: version 2.0.dev0, `mutools-dti --help` runs. Env `mutools` still resolves the package (old
+  metadata 1.0.dev1, unaffected).
