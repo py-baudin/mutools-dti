@@ -43,11 +43,11 @@ commit; the commit message names the step.
 - Parity `dti_denoised`: done (2026-11-23)
 
 ## Phase 4 — [DOFS](phase-4.md)
-- `fatwater/fatmodel.py`, `fatwater/dualecho.py` + tests: todo
-- `fatwater/fwqpbo.py` adapter (temporary): todo
-- `fatwater/dofs.py` + tests: todo
-- `pipeline.dofs`: todo
-- Parity `dti_dofs`: todo
+- `fatwater/fatmodel.py`, `fatwater/dualecho.py` + tests: done (2026-11-23)
+- `fatwater/fwqpbo.py` adapter (temporary): done (2026-11-23)
+- `fatwater/dofs.py` + tests: done (2026-11-23)
+- `pipeline.dofs`: done (2026-11-23)
+- Parity `dti_dofs`: done (2026-11-23)
 
 ## Phase 5 — [Tensor](phase-5.md)
 - `tensor.py` + tests: todo

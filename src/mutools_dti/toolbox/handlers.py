@@ -108,9 +108,10 @@ def save_image(file, image):
 # DwiSeries <-> handler data
 
 
-def series_to_data(series_list, volumes=None, *, satmask=True, metadata="metadata"):
+def series_to_data(series_list, volumes=None, *, images=True, satmask=True, metadata="metadata"):
     """handler data for a list of DwiSeries (+ other volumes, e.g. maps)
 
+    images: write the images (False: table rows only, e.g. outputs storing derived maps)
     satmask: write the saturation masks (rows with a `satmask` field, masks with saturated voxels)
     """
     vols = {}
@@ -120,8 +121,9 @@ def series_to_data(series_list, volumes=None, *, satmask=True, metadata="metadat
             if name in rows:
                 raise ValueError(f"Duplicate image name: {name}")
             rows[name] = {**series.params, **row, "protocol": series.name}
-            vols[name] = series.signal[..., i]
-            if satmask and series.satmask is not None and row.get("satmask"):
+            if images:
+                vols[name] = series.signal[..., i]
+            if images and satmask and series.satmask is not None and row.get("satmask"):
                 mask = series.satmask[..., i]
                 if mask.any():
                     vols[row["satmask"]] = mask

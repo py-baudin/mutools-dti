@@ -40,3 +40,18 @@ def dti_denoise(data, coeff):
     out = series_to_data(denoised, maps, satmask=False)
     out["images"] = images
     return out
+
+
+@ma.machine()
+@ma.input("data", "dti_registered", handler=default_handler)
+@ma.output("dti_dofs", handler=default_handler)
+@ma.parameter("method", ma.Choice(["fwqpbo"]), default="fwqpbo", help="b0 fat/water separation method")
+def dti_dofs(data, method):
+    """Dixon olefinic fat suppression"""
+    from .. import pipeline
+
+    series_list, _ = data_to_series(data)
+    _, maps = pipeline.dofs(series_list, method=method)
+    # old layout: table rows of the input (STE images), derived maps only
+    stes = [s.select(s.table.type == "STE") for s in series_list]
+    return series_to_data([s for s in stes if len(s)], maps, images=False)

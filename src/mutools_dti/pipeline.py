@@ -8,6 +8,7 @@ import tomio
 from . import denoise as dn
 from . import plot
 from .catalog import Formatter
+from .series import DwiSeries
 
 LOGGER = logging.getLogger(__name__)
 
@@ -49,3 +50,111 @@ def denoise(series_list, coeff=1.3, overviews=True):
 
         denoised_list.append(series.with_signal(tomio.Volume(signal, **series.signal.header)))
     return denoised_list, maps, images
+
+
+# DOFS defaults: AIM protocol (to be read from the data when available, overview P2)
+ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms
+FIELD_STRENGTH = 2.89  # T
+DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices
+
+
+def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pairs=DOFS_PAIRS, method="fwqpbo"):
+    """Dixon olefinic fat suppression of multi-readout STE series.
+
+    B0 and R2* maps from the b-min images of the protocol with the smallest mixing time; then, for each
+    protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean, saturated
+    voxels excluded. Image i of a direction is the readout (echo) i (rows sorted by readout).
+
+    Returns: water series (one per protocol: one image per direction, the weighted-mean water map; rows =
+    the first-readout row of each direction) and maps {name: volume}, names `<protocol>_...` (old names).
+    """
+    from .fatwater import dofs as fw
+
+    series_list = [s.select(s.table.type == "STE") for s in series_list]
+    series_list = sorted([s for s in series_list if len(s)], key=lambda s: s.params["mixtime"])
+    first = series_list[0]
+    # PARITY (B1): all outputs take the geometry of the first protocol (registered images lost theirs)
+    header = first.signal.header
+    spacing = np.array(header["spacing"])
+
+    def volume(arr):
+        return tomio.Volume(np.asarray(arr), **header)
+
+    # mutable copies; images are views, so that in-place changes are seen by the later steps
+    signals = {s.name: np.array(s.signal) for s in series_list}
+
+    maps = {}
+    # b=0 fat/water separation, first mixing time
+    name = first.name
+    LOGGER.info("Fat/water separation (b0): %s", name)
+    bmin = min(first.table.unique("bvalue"))
+    bmin_pos = [i for i, row in enumerate(first.table.values()) if row["bvalue"] == bmin]
+    bminvols = [signals[name][..., i] for i in bmin_pos]
+    mask = fw.foreground_mask(bminvols)
+    # exclude muscle twitches. PARITY (B4): in place, also seen by the per-direction DOFS below
+    bmin_median = np.median(np.abs(np.stack(bminvols, axis=-1)), axis=-1)
+    for vol in bminvols:
+        vol[np.abs(vol) < 0.65 * bmin_median] = np.nan
+    nanmask = np.moveaxis(np.isnan(np.abs(np.stack(bminvols))), 0, -1)
+    maps["nanmask"] = volume(nanmask)
+    b0res = fw.dofs_b0(echo_times, bminvols, mask=mask, B0=field_strength, spacing=spacing, method=method)
+    maps[name + "_b0_mask"] = volume(mask)
+    maps[name + "_b0_ffmap"] = volume(fw.make_ffmap(b0res["wmap"], b0res["fmap"], mask))
+    maps[name + "_b0_wmap"] = volume(b0res["wmap"])
+    maps[name + "_b0_fmap"] = volume(b0res["fmap"])
+    maps[name + "_b0_B0map"] = volume(b0res["b0map"])
+    maps[name + "_b0_r2star"] = volume(b0res["r2star"])
+    maps[name + "_b0_resids"] = volume(b0res["resids"])
+
+    pair_name = Formatter("{protocol}_pair{pair:1d}_idir{idir:02d}")
+    dir_name = Formatter("{protocol}_idir{idir:02d}")
+    # PARITY (B2): the fat-fraction maps of the pairs use this mask, replaced by the last pair's
+    # non-saturated mask after each direction
+    ffmask = mask
+    water_list = []
+    for series in series_list:
+        LOGGER.info("Fat/water separation: %s", series.name)
+        rows, wmeans = {}, []
+        for idir, group in series.groupby("idir"):
+            positions = [series.index(image) for image in group.images]
+            vols = [signals[series.name][..., i] for i in positions]
+            bvalue = min(group.table.unique("bvalue"))
+
+            wmaps = []
+            for p, pair in enumerate(pairs):
+                wmap, fmap = fw.dofs(echo_times, vols, b0res, bvalue, pairs=[pair], B0=field_strength)
+                ffmap = fw.make_ffmap(wmap, fmap, ffmask)
+                # clipping to avoid binning issues
+                wmap[wmap > 5e4] = 0
+                fmap[fmap > 5e4] = 0
+                wmaps.append(wmap)
+                prefix = pair_name(protocol=series.name, pair=p + 1, idir=int(idir))
+                maps[prefix + "_wmap"] = volume(wmap)
+                maps[prefix + "_fmap"] = volume(fmap)
+                maps[prefix + "_ffmap"] = volume(ffmap)
+
+            # saturated voxels of the two readouts of each pair
+            readouts = [row["readout"] for row in group.table.values()]
+            satmasks = []
+            for pair in pairs:
+                sat = np.zeros(wmaps[0].shape, dtype=bool)
+                for echo in pair:
+                    if series.satmask is not None and echo + 1 in readouts:
+                        sat |= np.asarray(series.satmask[..., positions[readouts.index(echo + 1)]]) > 0
+                satmasks.append(sat)
+            ffmask = satmasks[-1] == False  # noqa: E712
+
+            avg = fw.average_pairs(wmaps, satmasks, spacing)
+            prefix = dir_name(protocol=series.name, idir=int(idir))
+            maps[prefix + "_wmap_mean"] = volume(avg["mean"])
+            for p, weight in enumerate(avg["weights"]):
+                maps[prefix + f"_wmap_weights_{p + 1}"] = volume(weight)
+            maps[prefix + "_wmap_weighted_mean"] = volume(avg["weighted_mean"])
+
+            first_row = group.table[group.images[int(np.argmin(readouts))]]
+            rows[prefix] = dict(first_row)
+            wmeans.append(np.asarray(avg["weighted_mean"]))
+
+        water = tomio.Volume(np.stack(wmeans, axis=-1), **header)
+        water_list.append(DwiSeries(series.name, water, rows, params=dict(series.params)))
+    return water_list, maps
