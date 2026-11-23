@@ -76,11 +76,8 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     series_list = [s.select(s.table.type == "STE") for s in series_list]
     series_list = sorted([s for s in series_list if len(s)], key=lambda s: s.params["mixtime"])
     first = series_list[0]
-    # PARITY (B1): all outputs take the geometry of the first protocol (registered images lost theirs)
-    header = first.signal.header
-    spacing = np.array(header["spacing"])
-
-    def volume(arr):
+    # b0 maps: geometry of the first protocol; per-protocol maps: geometry of their protocol (B1)
+    def volume(arr, header=first.signal.header):
         return tomio.Volume(np.asarray(arr), **header)
 
     # mutable copies; images are views, so that in-place changes are seen by the later steps
@@ -100,6 +97,7 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
         vol[np.abs(vol) < 0.65 * bmin_median] = np.nan
     nanmask = np.moveaxis(np.isnan(np.abs(np.stack(bminvols))), 0, -1)
     maps["nanmask"] = volume(nanmask)
+    spacing = np.array(first.signal.spacing)
     b0res = fw.dofs_b0(echo_times, bminvols, mask=mask, B0=field_strength, spacing=spacing, method=method)
     maps[name + "_b0_mask"] = volume(mask)
     maps[name + "_b0_ffmap"] = volume(fw.make_ffmap(b0res["wmap"], b0res["fmap"], mask))
@@ -117,6 +115,8 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     water_list = []
     for series in series_list:
         LOGGER.info("Fat/water separation: %s", series.name)
+        header = series.signal.header
+        spacing = np.array(series.signal.spacing)
         rows, wmeans = {}, []
         for idir, group in series.groupby("idir"):
             positions = [series.index(image) for image in group.images]
@@ -132,9 +132,9 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
                 fmap[fmap > 5e4] = 0
                 wmaps.append(wmap)
                 prefix = pair_name(protocol=series.name, pair=p + 1, idir=int(idir))
-                maps[prefix + "_wmap"] = volume(wmap)
-                maps[prefix + "_fmap"] = volume(fmap)
-                maps[prefix + "_ffmap"] = volume(ffmap)
+                maps[prefix + "_wmap"] = volume(wmap, header)
+                maps[prefix + "_fmap"] = volume(fmap, header)
+                maps[prefix + "_ffmap"] = volume(ffmap, header)
 
             # saturated voxels of the two readouts of each pair
             readouts = [row["readout"] for row in group.table.values()]
@@ -149,10 +149,10 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
 
             avg = fw.average_pairs(wmaps, satmasks, spacing)
             prefix = dir_name(protocol=series.name, idir=int(idir))
-            maps[prefix + "_wmap_mean"] = volume(avg["mean"])
+            maps[prefix + "_wmap_mean"] = volume(avg["mean"], header)
             for p, weight in enumerate(avg["weights"]):
-                maps[prefix + f"_wmap_weights_{p + 1}"] = volume(weight)
-            maps[prefix + "_wmap_weighted_mean"] = volume(avg["weighted_mean"])
+                maps[prefix + f"_wmap_weights_{p + 1}"] = volume(weight, header)
+            maps[prefix + "_wmap_weighted_mean"] = volume(avg["weighted_mean"], header)
 
             first_row = group.table[group.images[int(np.argmin(readouts))]]
             rows[prefix] = dict(first_row)
@@ -237,15 +237,14 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
 
         maps[title + "_mask"] = volume(mask)
         maps[title + "_S0_fit"] = volume(S0)
-        # PARITY (B1): tensor and valid voxels written without geometry (plain arrays, as the old code)
-        maps[title + "_tensor"] = D
+        maps[title + "_tensor"] = volume(D)
         maps[title + "_resids"] = volume(resid)
         for name in ["MD", "e1", "e2", "e3"]:
             maps[title + f"_{name}"] = volume(metrics[name])
         maps[title + "_RD"] = volume(metrics["Drad"])
         maps[title + "_FA"] = volume(metrics["FA"])
         # PARITY (B5/D9): named `invalid_voxels`, holds the valid voxels
-        maps[title + "_invalid_voxels"] = valid
+        maps[title + "_invalid_voxels"] = volume(valid)
     return maps
 
 

@@ -9,8 +9,8 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-23)
-- Phase 9 done. Next phase: 10 (registration with tomio) or 8 (post-parity fixes) after the parity.
-- Phase 7 "Parity reached": tag `v2.0.dev1` to ask. Then phase 8. `dti-process` moved to phase 11 (CLI refactor).
+- Phase 8 in progress (user, 2026-11-23); then phase 10. Before/after method: phase-8.md (`run_phase8.sh`).
+- Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
 ## Phase 0 — [Setup and baseline](phase-0.md)
@@ -71,10 +71,10 @@ commit; the commit message names the step.
 - `--input` on step programs: done (2026-11-23)
 - End-to-end `--no-register` vs `~noreg` baseline: done with the step programs (2026-11-23); `dti-process` run in phase 11
 - `--no-denoise`, `--no-dofs` runs checked: done with the step programs (2026-11-23)
-- Parity reached: done (2026-11-23), all steps without registration; tag `v2.0.dev1`: to ask
+- Parity reached: done (2026-11-23), all steps without registration; tag `v2.0.dev1` (local)
 
 ## Phase 8 — [Post-parity fixes](phase-8.md)
-- B1 geometry: todo
+- B1 geometry: done (2026-11-23), values identical, geometry only
 - B2 mask overwrite: todo
 - B3 R2* double filter: todo
 - B4 in-place NaNs: todo
