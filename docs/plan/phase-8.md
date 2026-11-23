@@ -28,7 +28,7 @@ step is tracked, with a label for its cause. Steps:
    adds its causes; written as a label volume per protocol (and its ITK-SNAP label file) next to the
    outputs. Decided with D14/D18: the label volume replaces the "separate NaN mask file" of D14 (NaN in a
    map = a non-zero label). Overlapping causes: first cause in chain order, or a bit field (to decide in
-   step 1).
+   step 1; user: no preference, 2026-11-23).
 3. Implementation with B4 and B5/D9 (both are masking bugs), then the D14 handler change.
 
 ## Decisions and measurements
