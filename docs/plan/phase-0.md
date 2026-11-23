@@ -1,0 +1,24 @@
+# Phase 0 — Setup and baseline
+
+Status: see [README.md](README.md). Context, data model, parity method and global decisions: [overview.md](overview.md).
+Each phase ends with: unit tests pass, the phase's parity check passes (or deviations are written here), status line in README updated, commit proposed to the user.
+
+## Steps
+1. Create conda env `mutools-dti` (Python 3.12): editable installs of `tomio` (repo), `dicomstack` (repo),
+   `machines` (repo), `mutools` (temporary, fwqpbo only), then `mutools-dti[test]`. Env `mutools` untouched.
+2. Create `DATA_ROOT\parity\` with `compare_outputs.py` (prototype exists in the session scratch: per-file
+   NaN mismatch, max abs, p99/max rel).
+3. Baseline with the old code (env `mutools`, branch `main`) into `DATA_ROOT\baseline\`:
+   - `dti-parse --path <aim>` → `dwi`; `dti-denoise` → `dti_denoised`;
+   - copy `work\...\dti_registered` → `dti-dofs` → `dti-tensor`;
+   - `run_old_rpbm.py` (sets `np.random.seed(0)`, then runs `dti-rpbm`) → `dti_rpbm`;
+   - fake `dti_registered` → `dti-dofs`, `dti-tensor` on branch `~noreg`.
+   - Record commands, `pip freeze`, commits, timings in `make_baseline.md`.
+
+## Decisions and measurements
+
+- 2026-11-23, pre-plan runs (old code, env `mutools`, scratch folder): timings and comparison with the May
+  2025 `work/` outputs in overview §8.
+- 2026-11-23: old `dti-dofs` run twice on the same input → 400/400 files bit-identical (deterministic):
+  strict DOFS tolerances.
+- 2026-11-23: reference for parity = fresh baseline of current `main` + mutools, not `work/` (user).

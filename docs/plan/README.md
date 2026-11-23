@@ -1,0 +1,97 @@
+# Plan: mutools-dti refactor — index and status
+
+Read this file first, then only the file of the phase being worked on. Context, design (data model,
+switches), parity method, unit-test list and global decisions D1–D21: [overview.md](overview.md) (grep the
+section you need).
+
+Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `blocked (on what)` ·
+`dropped (why)`. At the end of a step: its status line here and its decisions in the phase file, in the same
+commit; the commit message names the step.
+
+## Phase 0 — [Setup and baseline](phase-0.md)
+- Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7
+- Old `dti-dofs` determinism check: done (2026-11-23), deterministic
+- Conda env `mutools-dti`: todo
+- `DATA_ROOT\parity\compare_outputs.py`: todo
+- Baseline `dwi`, `dti_denoised`: todo
+- Baseline `dti_dofs`, `dti_fit` (from `work/` `dti_registered`): todo
+- Baseline `dti_rpbm` (seed 0): todo
+- Baseline `~noreg` (`dti_dofs`, `dti_fit`): todo
+- `make_baseline.md` (commands, pip freeze, timings): todo
+
+## Phase 1 — [Skeleton and foundations](phase-1.md)
+- Unused code deleted (D4, D5): todo
+- `pyproject.toml` (extras `fwqpbo`, `test`), `setup.cfg` removed: todo
+- `catalog.py` (NanoDB order-preserving, Formatter) + tests: todo
+- `series.py` (`DwiSeries`) + tests: todo
+- tomio T1 fix (+ test in tomio), T2 checked: todo
+- `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: todo
+- `plot.py`: todo
+- `toolbox/labels.py`: todo
+- machines mechanism for `--input` (D8): todo
+- `CHANGELOG.md`: todo
+
+## Phase 2 — [Parse, Siemens AIM](phase-2.md)
+- Local `dicom_loader` / `dicom_filter`: todo
+- `readers/siemens_aim.py` (+ dicomstack checks T3): todo
+- `bmatrix.py` + tests: todo
+- Parity `dwi`: todo
+
+## Phase 3 — [Denoise](phase-3.md)
+- `denoise.py` + tests: todo
+- `pipeline.denoise`: todo
+- Parity `dti_denoised`: todo
+
+## Phase 4 — [DOFS](phase-4.md)
+- `fatwater/fatmodel.py`, `fatwater/dualecho.py` + tests: todo
+- `fatwater/fwqpbo.py` adapter (temporary): todo
+- `fatwater/dofs.py` + tests: todo
+- `pipeline.dofs`: todo
+- Parity `dti_dofs`: todo
+
+## Phase 5 — [Tensor](phase-5.md)
+- `tensor.py` + tests: todo
+- `pipeline.fit_tensor`: todo
+- Parity `dti_fit`: todo
+
+## Phase 6 — [RPBM and ROI](phase-6.md)
+- `rpbm.py` (seed) + tests: todo
+- `pipeline.roi`: todo
+- Parity `dti_rpbm`, `roi_dti`: todo
+
+## Phase 7 — [Switches, end-to-end parity without registration](phase-7.md)
+- `pipeline.run` + `dti-process` (switches) + smoke test: todo
+- `--input` on step programs: todo
+- `dti-process --no-register` vs `~noreg` baseline: todo
+- `--no-denoise`, `--no-dofs` runs checked: todo
+- Parity reached: todo
+
+## Phase 8 — [Post-parity fixes](phase-8.md)
+- B1 geometry: todo
+- B2 mask overwrite: todo
+- B3 R2* double filter: todo
+- B4 in-place NaNs: todo
+- B5/D9 `valid_voxels`: todo
+- B6 weighted-mean normalisation: todo
+- D18 on-disk format decided: todo
+
+## Phase 9 — [Dataset 2, mouse](phase-9.md)
+- Input format and scan subset: blocked (waiting for the data from the user)
+- Reader + dummy-data test: todo
+- `dti-process --no-dofs --no-register` on the subset: todo
+- Sanity checks + results note: todo
+
+## Phase 10 — [Registration with tomio](phase-10.md)
+- `registration.py`, `dti-register`: todo
+- `dti-regmaskSNR` rewritten: todo
+- Validation vs old registration; `register=True` default: todo
+
+## Phase 10b — [Replace fwqpbo](phase-10b.md)
+- Method chosen with the user (new, not `~ndixon`): todo
+- Implemented, validated vs fwqpbo: todo
+- `mutools` dependency removed: todo
+
+## Phase 11 — [Cleanup and release](phase-11.md)
+- Final unused-code pass: todo
+- Short user README, CHANGELOG (version decided by the user): todo
+- `grep mutools` clean: todo
