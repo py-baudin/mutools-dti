@@ -9,8 +9,7 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-23)
-- Phase 9: user to check the overview PNG (`DATA_ROOT\parity\baseline_logs\mou004_dti_overview.png`), then
-  phase 9 done (commit with the status lines). `dti-process` run when it exists (phase 7, blocked).
+- Phase 9 done. Next phase: 10 (registration with tomio) or 8 (post-parity fixes) after the parity.
 - Running: new `dti-rpbm --seed 0` (phase 6 step 4) from the baseline `dti_fit` / `dti_denoised` copied into
   `new\<ID>\`, log `parity\baseline_logs\dti-rpbm_new.log`, started ~18:30 (~90 min, slower while other
   runs share the CPU). Then `compare_outputs.py baseline/<ID>/dti_rpbm new/<ID>/dti_rpbm`, then phase 7
@@ -96,7 +95,7 @@ commit; the commit message names the step.
 - Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): done (2026-11-23), 30 ok, 2 skip (6, 17)
 - Reader + dummy-data test: done (2026-11-23), `dti-parse-bruker`
 - Run on the subset (`dti-denoise` + `dti-tensor --input dti_denoised --mask otsu`; `dti-process` blocked): done (2026-11-23); needed the per-voxel tensor fit (B8, moved from 10a) and an Otsu mask
-- Sanity checks + results note: done (2026-11-23), overview PNG to check by the user
+- Sanity checks + results note: done (2026-11-23), overview PNG checked by the user
 
 ## Phase 10 — [Registration with tomio](phase-10.md)
 - `registration.py`, `dti-register`: todo

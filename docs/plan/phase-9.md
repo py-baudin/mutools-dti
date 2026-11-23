@@ -186,4 +186,4 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
     diffusion), AD ~constant (1.45 / 1.48 / 1.40), FA rising; RD decreasing over the 3 Δ in 74 % of voxels,
     23 > 22 in 93 %.
   - No NaN / -1 blow-up: 0–11 invalid voxels (negative eigenvalue) per scan, no non-finite value.
-  - RPBM not run (D12). Overview PNG: to be checked by the user.
+  - RPBM not run (D12). Overview PNG checked by the user (2026-11-23): fine.
