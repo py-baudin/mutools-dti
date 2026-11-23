@@ -58,5 +58,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 - 2026-11-23: **env `mutools` actually runs numpy 2.4.2** (conda `numpy-base` + MKL 2025.0.0); `pip freeze`
   and `conda list` show 2.1.3 from a stale pip dist-info. The pin of env `mutools-dti` to numpy 2.1.3 (pip
   wheel, OpenBLAS) therefore does not match the baseline (version and LAPACK backend; the backend can flip
-  eigenvector signs in `inv_bmatrix`). Other pins (scipy, numba, llvmlite, SimpleITK) match. Fix: pending
-  user decision.
+  eigenvector signs in `inv_bmatrix`). Other pins (scipy, numba, llvmlite, SimpleITK) match.
+- 2026-11-23 (user): env `mutools-dti` re-pinned to the baseline's numpy builds: pip numpy 2.1.3 removed;
+  conda `defaults` numpy 2.4.2 (`py312h22cce72_0`), numpy-base (`py312h1df51cf_0`), mkl 2025.0.0, blas=mkl,
+  intel-openmp, mkl_fft 2.1.1, mkl_random 1.3.0, mkl-service 2.5.2: same builds as env `mutools`. `pip check`
+  clean. Check: old `dti-parse` run in env `mutools-dti` vs baseline `dwi`: 182/182 files pass, metadata
+  included (no sign flips): the envs are numerically equivalent for parse.
