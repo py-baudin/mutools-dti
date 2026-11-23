@@ -9,9 +9,9 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-23)
-- Start phase 9: generic Bruker module in **tomio** (repo `Dev\tomio`, currently on branch `elastix-next`
-  @ `da00ff3`, clean; ask the user which branch to work on), then `check_bruker.py` on all scans, then
-  `readers/bruker.py` here. Requirements and the study survey: phase-9.md.
+- Phase 9, next step: `readers/bruker.py` here (+ dummy-data test, `--scans`/`--match`), on `tomio.bruker`
+  (tomio branch `bruker`, off `elastix-next`; the `mutools-dti` env uses tomio editable, so keep tomio on
+  that branch). Settle the b-matrix frame first (`PVM_DwBMat` vs `VisuAcqDiffusionBMatrix`, phase-9.md).
 - Pending in the background: old-code `dti_rpbm` baseline (phase 6 step 0), PID 23060, started 16:38, env
   `mutools`; log `DATA_ROOT\parity\baseline_logs\dti-rpbm.log`, output `DATA_ROOT\baseline\<ID>\dti_rpbm`.
   Check: `Get-Process -Id 23060` / the log's last line. When done: parity `dti_rpbm` (phase 6 step 4), then
@@ -91,8 +91,8 @@ commit; the commit message names the step.
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)
 - Input format and scan subset: done (2026-11-23): ParaVision via a tomio Bruker module, scans 21/23/22, `--scans`/`--match` selector
-- tomio Bruker module, generic (any JCAMP-DX header, any `2dseq` → `tomio.Volume`) + tests in tomio: todo
-- Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): todo
+- tomio Bruker module, generic (any JCAMP-DX header, any `2dseq` → `tomio.Volume`) + tests in tomio: done (2026-11-23), tomio branch `bruker`; + `tomio.siemens` CSA reader (user addon)
+- Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): done (2026-11-23), 30 ok, 2 skip (6, 17)
 - Reader + dummy-data test: todo
 - `dti-process --no-dofs --no-register` on the subset: todo
 - Sanity checks + results note: todo

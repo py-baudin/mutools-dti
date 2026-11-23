@@ -87,3 +87,45 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
      repos (`DATA_ROOT\parity\check_bruker.py`), results table in this file.
   3. `DATA_ROOT\data\20261118_090141_test_mrf_vivo2_1_1\` is the same study as the one in
      `mou004.20261118\DICOM\`: use the `mou004.20261118` path (machines index `mou004.20261118`).
+- 2026-11-23: **tomio Bruker module done** (tomio branch `bruker`, off `elastix-next` to keep its fixes; user).
+  `tomio.bruker`: `read_params` (any JCAMP-DX file → dict: int/float/str, tuples for structs, numpy arrays
+  shaped as declared, lists of str / tuples; `@n*(v)` compression), `list_scans` (number, name without
+  " (E<n>)", method, path, recos), `read` / `read_stacks` (2dseq → `Volume` (x, y, z, *frame groups)),
+  `read_frames` (raw frames, any frame type), `frame_groups` (name, size, comment, dependent params per
+  element, e.g. `VisuAcqDiffusionBMatrix` for `FG_DIFFUSION`). Findings that fixed the design:
+  - geometry: ParaVision's DICOM export has ImagePositionPatient = `VisuCorePosition` and
+    ImageOrientationPatient = rows 0–1 of `VisuCoreOrientation`, in LPS: copied as is (origin = first voxel
+    centre, transform = orientation rows, z direction from consecutive slice positions);
+  - `VisuCoreTransposition` (= 1 for 10 of the 15 localizer frames) needs no handling: the DICOM pixels equal
+    the stored frames and the orientation already describes them;
+  - per-frame geometry via `VisuGroupDepVals` (owner group of `VisuCorePosition` = the slice group); slices
+    stacked when one orientation and evenly spaced along the normal, else per `VisuCoreSlicePacksSlices`
+    package, else per slice; `read` raises if more than one stack (localizers 2/4: 3 stacks, `read_stacks`);
+  - the DICOM export of the 32-bit field map (scan 5) is truncated to 16 bits (differences < 1 DICOM
+    RescaleSlope): the check allows one quantization step when the DICOM has fewer bits than the 2dseq.
+  - for the reader: `PVM_DwBMat` (method) and `VisuAcqDiffusionBMatrix` (visu_pars) differ in the sign of
+    the xz/yz terms (different frames): to settle in `readers/bruker.py` (which frame the tensor fit needs).
+  Tests in tomio: `test/test_bruker.py` (synthetic folders: parser, 2D slices × echoes with per-frame slopes,
+  3D × cycles big-endian int32, single slice, 2 orientations, uneven slices, `FG_COMPLEX`, spectroscopy, no
+  2dseq, wrong size, `list_scans`), 473 tomio tests pass.
+- 2026-11-23: **whole-study check** `DATA_ROOT\parity\check_bruker.py STUDY` (pydicom per file rather than
+  dicomstack: each DICOM file located in the tomio volumes from its own geometry, values compared per frame,
+  every frame covered once): **all 30 imaged scans ok** (max rel diff ≤ 1.5e-10; scan 5 within one DICOM
+  step), scan 6 (STEAM, spectroscopic, no DICOM) and 17 (no 2dseq) reported as `skip` with a clear error.
+
+  | scans | volumes | result |
+  |---|---|---|
+  | 2, 4 | 3 × (192, 192, 5) | ok (3 stacks) |
+  | 5 | (64, 64, 64) | ok (16-bit DICOM, ≤ 1 step) |
+  | 8, 14, 38 | (64, 64, 1, 7) | ok |
+  | 9, 39 | (128, 128, 6, 64) | ok |
+  | 10, 11 | (128, 128, 32, 2), (192, 192, 32, 3) | ok |
+  | 12, 13 | (128, 128, 16) | ok |
+  | 16, 18, 19, 35, 36 | (64, 64, 1, 23–31) | ok |
+  | 20–23 / 24–27 | (96, 96, 5, 14) / (96, 96, 5, 3) | ok |
+  | 28, 30–33 | (128, 128, 1) | ok |
+  | 6 / 17 | — | skip: spectroscopic / no reconstruction |
+- 2026-11-23 (user, addon): `tomio.siemens`: `read_csa` (SV10 CSA image/series header → {name: value}) and
+  `read_ascconv` (MrPhoenixProtocol → flat dict), replacing `mutools.io.io_csa` / `parse_CSA`. Checked on 60
+  random files of dataset 1: 120 CSA headers, 10 800 elements equal to nibabel's `csareader` (strings
+  stripped); ASCCONV consistent with `mutools.io.io_csa` (+ hexadecimal values as int, full quoted strings).
