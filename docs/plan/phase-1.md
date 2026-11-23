@@ -37,3 +37,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   machines 1.4.dev14, matplotlib 3.11.2, pillow 13.0.0, pyyaml 6.0.4). Reinstalled editable `--no-deps` in env
   `mutools-dti`: version 2.0.dev0, `mutools-dti --help` runs. Env `mutools` still resolves the package (old
   metadata 1.0.dev1, unaffected).
+- 2026-11-23: step 3 done. `catalog.py` ports only what the legacy stages use: selectors `==`/`!=`, filter
+  call, `first`, `single`, `unique`, `groupby` (`is_in`/`not_in` and `quantize_matrices` unused, not ported).
+  Changes vs legacy: `__getattr__` raises for `_`-prefixed names (no selector for dunders); `Formatter` no
+  longer rejects formats with trailing literal text (legacy counted literal chunks as unnamed fields) and
+  refuses extra positional values. Order preservation was already true (dict comprehension), now tested.
+  `tests/test_catalog.py`: 6 tests pass; legacy test (`first(unique=True)`) not ported.

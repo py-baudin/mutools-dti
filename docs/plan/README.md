@@ -22,7 +22,7 @@ commit; the commit message names the step.
 ## Phase 1 — [Skeleton and foundations](phase-1.md)
 - New `src/`, old code moved to `legacy/` (D22; covers D4, D5): done (2026-11-23)
 - `pyproject.toml` (extras `fwqpbo`, `test`), `setup.cfg` removed: done (2026-11-23)
-- `catalog.py` (NanoDB order-preserving, Formatter) + tests: todo
+- `catalog.py` (NanoDB order-preserving, Formatter) + tests: done (2026-11-23)
 - `series.py` (`DwiSeries`) + tests: todo
 - tomio T1 fix (+ test in tomio), T2 checked: todo
 - `toolbox/handlers.py` (DwiSeries ↔ files) + round-trip test: todo
