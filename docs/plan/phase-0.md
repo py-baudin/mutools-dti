@@ -32,3 +32,15 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   SimpleITK 2.5.6 to match env `mutools` until parity (phase 7), so library drift cannot mask or mimic code
   deviations; upgrade after parity. `pip check` clean. Not pinned (no numerical role): pandas 3.1.1,
   matplotlib 3.11.2, pydicom 3.0.2, nibabel 5.5.0.
+- 2026-11-23: `DATA_ROOT\parity\compare_outputs.py REF NEW [--rtol 1e-9] [--atol 0] [--p99 TOL]
+  [--yaml-tol 1e-12] [--pattern GLOB] [--all]`: file lists (PNG listed, not compared); volumes: shape,
+  geometry (atol 1e-9, fails), NaN/-1 mask, allclose or `--p99` (p99 rel diff, for `dti_fit`) inside the
+  common finite mask; integer volumes without NaN handling (T1); YAML key by key; other files byte-exact.
+  Markdown table of failures, exit 1 on failure. Checked: `work/dwi` vs itself 182/182; `dti_dofs` vs
+  `dti_dofs~ndixon` 398/401 fail; `dti_fit` vs `~ndixon` with `--p99 1e-4` 44/45 fail.
+- 2026-11-23: fresh old `dti-parse` (pre-plan run) vs `work/dwi`: volumes identical, but `metadata.yml`
+  has 12 `diffusion_direction` sign flips (tm400, idir 06–07, all readouts); the pre-plan check had not
+  compared YAML. Equivalent physically (b·g·gᵀ unchanged); likely eigenvector sign in `inv_bmatrix`, which
+  depends on the numpy/LAPACK build. The comparison stays strict: baseline and new code run with the same
+  pinned libraries; if flips appear in parity, check `inv_bmatrix` sign handling (fix after parity: fix a
+  sign convention).

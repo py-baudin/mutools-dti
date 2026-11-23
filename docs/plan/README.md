@@ -12,7 +12,7 @@ commit; the commit message names the step.
 - Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7
 - Old `dti-dofs` determinism check: done (2026-11-23), deterministic
 - Conda env `mutools-dti`: done (2026-11-23)
-- `DATA_ROOT\parity\compare_outputs.py`: todo
+- `DATA_ROOT\parity\compare_outputs.py`: done (2026-11-23)
 - Baseline `dwi`, `dti_denoised`: todo
 - Baseline `dti_dofs`, `dti_fit` (from `work/` `dti_registered`): todo
 - Baseline `dti_rpbm` (seed 0): todo
