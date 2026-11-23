@@ -14,6 +14,7 @@ toolbox = ma.Toolbox("Mutools-DTI")
 # Diffusion
 group = "Diffusion"
 toolbox.add_program("dti-parse", dti.prog_parse_dti, group=group)
+toolbox.add_program("dti-parse-bruker", dti.prog_parse_bruker, group=group)
 toolbox.add_program("dti-denoise", dti.dti_denoise, group=group)
 toolbox.add_program("dti-dofs", dti.dti_dofs, group=group)
 toolbox.add_program("dti-tensor", dti.dti_tensorcalc, group=group)

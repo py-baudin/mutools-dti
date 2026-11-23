@@ -26,6 +26,34 @@ def dti_parse(stack, source):
 prog_parse_dti = [dicom_loader, dicom_filter_dwi, dti_parse]
 
 
+@ma.machine(output="bruker_scans")
+@ma.parameter("path", type=ma.Path(), help="Path to the ParaVision study folder (required)")
+@ma.parameter("scans", int, nargs=-1, default=None, help="Scan numbers (E<n>; default: every diffusion scan)")
+@ma.parameter("match", default=None, help="Substring of the scan name (or prefix:..., suffix:...)")
+def bruker_loader(path, scans, match):
+    """select the diffusion scans of a ParaVision study"""
+    from ..readers import bruker
+
+    selected = bruker.select_scans(path, scans=list(scans) if scans else None, match=match)
+    return {"scans": selected}
+
+
+@ma.machine()
+@ma.input("scans", "bruker_scans")
+@ma.output("dwi", handler=default_handler)
+def dti_parse_bruker(scans):
+    """parse Bruker ParaVision DWI data (2dseq, visu_pars, method)"""
+    from ..readers import bruker
+
+    series_list = bruker.read(scans["scans"])
+    for series in series_list:
+        print(f"Parsed {series.name}: {len(series)} images")
+    return series_to_data(series_list)
+
+
+prog_parse_bruker = [bruker_loader, dti_parse_bruker]
+
+
 @ma.machine()
 @ma.input("data", "dwi", handler=default_handler)
 @ma.parameter("coeff", float, default=1.3, help="LPCA threshold coefficient")

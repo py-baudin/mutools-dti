@@ -129,3 +129,27 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   `read_ascconv` (MrPhoenixProtocol → flat dict), replacing `mutools.io.io_csa` / `parse_CSA`. Checked on 60
   random files of dataset 1: 120 CSA headers, 10 800 elements equal to nibabel's `csareader` (strings
   stripped); ASCCONV consistent with `mutools.io.io_csa` (+ hexadecimal values as int, full quoted strings).
+- 2026-11-23: **reader done**: `readers/bruker.py` + program `dti-parse-bruker` (D11 adapted: own chain
+  `bruker_loader` → `dti_parse_bruker`, same `dwi` target; the DICOM loader of `dti-parse` cannot take a
+  ParaVision folder). Options `--path` (study folder), `--scans 21,23,22` (machines: comma-separated, not
+  space-separated: spaces are read as extra IDs), `--match` (scan name, `prefix:` / `suffix:`). Default
+  selection: `method` has `PVM_DwBMat` **and** a nominal b > 0 (`PVM_DwBvalEach`): scans 24–27 have one
+  "direction" with b = 0, so the plan's "at least one direction" was not enough. Explicit `--scans` on a
+  non-diffusion / unreconstructed scan raises.
+  - **b-matrix frame settled**: `VisuAcqDiffusionBMatrix` (visu_pars) = `PVM_DwBMatPat` (method) = subject
+    frame, the frame of `VisuCoreOrientation` / `VisuCorePosition`, i.e. the LPS geometry of the tomio volume
+    and of the Siemens `[Bmatrix]` → used. `PVM_DwBMat` = gradient (read/phase/slice) frame, here z-mirrored
+    (Foot_Supine). Scalar maps (MD, FA, RD, AD) are invariant to the choice; e1–e3 directions are not.
+  - Series: one per scan, name `dwi_<se|ste>_scan<N>`, images `..._idir<NN>` (idir = position in
+    `FG_DIFFUSION`, A0 first), sorted by (type, Δ, scan). Params: `type`, `difftime` (Δ, `PVM_DwGradSep`),
+    `graddur` (δ, `PVM_DwGradDur`), `scan`, `mixtime` (`PVM_DwTm`, STE only; absent for SE). Rows: + `readout`
+    1, `bmatrix` (Siemens order, s/mm²), `bvalue` = trace (= `PVM_DwEffBval`, A0: 4.7 / 16.3 / 74.9),
+    `bvalue_nominal` (0 for A0, then 500/1000 per direction), `diffusion_direction` (`inv_bmatrix`), `bruker`
+    (scan name, frame comment, method).
+  - Tests: `tests/test_reader_bruker.py` (synthetic study: 2 DTI scans, a b = 0 scan, an unreconstructed
+    scan, a localizer; selection rules, fields, values, geometry, handler round trip, tensor fit on a signal
+    simulated from the effective b-matrices recovers MD within 2e-4). 61 unit tests pass.
+  - Real data (`-d path=new dti-parse-bruker mou004.20261118 --path data/mou004.20261118/DICOM/<study>
+    --scans 21,23,22`): 2 s, `new\mou004.20261118\dwi` = 42 volumes (96, 96, 5) + `metadata.yml`.
+  - Dependency: needs tomio with `tomio.bruker` (branch `bruker`, not released; `tomio>=0.2` in pyproject
+    unchanged until a tomio release, D15).

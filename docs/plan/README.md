@@ -9,13 +9,13 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-23)
-- Phase 9, next step: `readers/bruker.py` here (+ dummy-data test, `--scans`/`--match`), on `tomio.bruker`
-  (tomio branch `bruker`, off `elastix-next`; the `mutools-dti` env uses tomio editable, so keep tomio on
-  that branch). Settle the b-matrix frame first (`PVM_DwBMat` vs `VisuAcqDiffusionBMatrix`, phase-9.md).
-- Pending in the background: old-code `dti_rpbm` baseline (phase 6 step 0), PID 23060, started 16:38, env
-  `mutools`; log `DATA_ROOT\parity\baseline_logs\dti-rpbm.log`, output `DATA_ROOT\baseline\<ID>\dti_rpbm`.
-  Check: `Get-Process -Id 23060` / the log's last line. When done: parity `dti_rpbm` (phase 6 step 4), then
-  phase 7 "Parity reached" (ask about tag `v2.0.dev1`).
+- Phase 9, next step: `dti-denoise` + `dti-tensor` (`dti-process` blocked) on `new\mou004.20261118\dwi`
+  (scans 21/23/22, parsed with `dti-parse-bruker`), then sanity checks + results note (phase-9.md step 5).
+  tomio must stay on branch `bruker` (off `elastix-next`; the `mutools-dti` env uses tomio editable).
+- Running: new `dti-rpbm --seed 0` (phase 6 step 4) from the baseline `dti_fit` / `dti_denoised` copied into
+  `new\<ID>\` (new outputs moved to `dti_fit.new-phase5`, `dti_denoised.new-phase3`), log
+  `parity\baseline_logs\dti-rpbm_new.log`, started ~18:30 (~90 min). Then `compare_outputs.py
+  baseline/<ID>/dti_rpbm new/<ID>/dti_rpbm`, then phase 7 "Parity reached" (ask about tag `v2.0.dev1`).
 - `dti-process` blocked on multi-output machines (phase 7).
 
 ## Phase 0 — [Setup and baseline](phase-0.md)
@@ -65,7 +65,7 @@ commit; the commit message names the step.
 - Parity `dti_fit`: done (2026-11-23)
 
 ## Phase 6 — [RPBM and ROI](phase-6.md)
-- Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): in progress (background run)
+- Baseline `dti_rpbm` (old code, seed 0; moved from phase 0): done (2026-11-23), 1 h 30 min
 - `rpbm.py` (seed) + tests: done (2026-11-23)
 - `pipeline.roi`: done (2026-11-23)
 - Parity `dti_rpbm`, `roi_dti`: `roi_dti` done (2026-11-23); `dti_rpbm` waits for the baseline
@@ -93,7 +93,7 @@ commit; the commit message names the step.
 - Input format and scan subset: done (2026-11-23): ParaVision via a tomio Bruker module, scans 21/23/22, `--scans`/`--match` selector
 - tomio Bruker module, generic (any JCAMP-DX header, any `2dseq` → `tomio.Volume`) + tests in tomio: done (2026-11-23), tomio branch `bruker`; + `tomio.siemens` CSA reader (user addon)
 - Module checked on all scans of the study vs their DICOM export (`check_bruker.py`): done (2026-11-23), 30 ok, 2 skip (6, 17)
-- Reader + dummy-data test: todo
+- Reader + dummy-data test: done (2026-11-23), `dti-parse-bruker`
 - `dti-process --no-dofs --no-register` on the subset: todo
 - Sanity checks + results note: todo
 
