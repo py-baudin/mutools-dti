@@ -65,4 +65,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   Old outputs (no `protocol` field) go through `legacy_aim_fields` (PARITY, the only AIM name rule on load).
   Checked on the baseline `dwi`: 4 protocols × 42 images, 13 masks linked, 2 s. `tests/test_handlers.py`:
   4 tests (round trip complex + NaN, bool mask, yml order, labels; no satmask; missing images; legacy).
+- 2026-11-23: step 7 done. `plot.py`: `volumes_overview(volumes, n, axis)` (only the path used: default
+  options; magnitude, gray levels between 1st/99th percentiles, NaN black), `make_checkerboard` (renamed from
+  `make_checkboard`, same pattern: im2 at the origin), `plot_profiles` (same figure, axes API, no global
+  `plt.sca`). Pillow fix (phase 3 note): `uint8` instead of the old `int8` cast + `mode="L"` (refused by
+  Pillow 13; also wrapped values > 127). PNGs are not compared by the parity check. `tests/test_plot.py`: 3.
 
