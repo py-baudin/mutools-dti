@@ -22,3 +22,9 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 - 2026-11-23: old `dti-dofs` run twice on the same input → 400/400 files bit-identical (deterministic):
   strict DOFS tolerances.
 - 2026-11-23: reference for parity = fresh baseline of current `main` + mutools, not `work/` (user).
+- 2026-11-23, env `mutools-dti` (Python 3.12): editable installs of `epgpy3` (required by `mutools`, not on
+  PyPI; same source as env `mutools`), `tomio`, `dicomstack`, `machines`, `mutools`, `mutools-dti`, plus
+  `pytest` (the `[test]` extra comes in phase 1). Version drift vs env `mutools`: numpy 2.1.3 → 2.5.5,
+  scipy 1.17.1 → 1.18.1, numba 0.64.0 → 0.68.1, SimpleITK 2.5.6 → 2.5.8, pydicom 3.0.1 → 3.0.2.
+- 2026-11-23: existing test `test_utils.py::test_nanodb_class` fails in both envs (`NanoDB.first()` has no
+  `unique` argument): pre-existing, left as is; `NanoDB` is replaced by `catalog.py` in phase 1.

@@ -11,7 +11,7 @@ commit; the commit message names the step.
 ## Phase 0 — [Setup and baseline](phase-0.md)
 - Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7
 - Old `dti-dofs` determinism check: done (2026-11-23), deterministic
-- Conda env `mutools-dti`: todo
+- Conda env `mutools-dti`: done (2026-11-23)
 - `DATA_ROOT\parity\compare_outputs.py`: todo
 - Baseline `dwi`, `dti_denoised`: todo
 - Baseline `dti_dofs`, `dti_fit` (from `work/` `dti_registered`): todo
