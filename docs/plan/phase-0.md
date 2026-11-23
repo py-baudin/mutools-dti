@@ -9,7 +9,8 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 2. Create `DATA_ROOT\parity\` with `compare_outputs.py` (prototype exists in the session scratch: per-file
    NaN mismatch, max abs, p99/max rel).
 3. Baseline with the old code (env `mutools`, branch `main`) into `DATA_ROOT\baseline\`:
-   - `dti-parse --path <aim>` → `dwi`; `dti-denoise` → `dti_denoised`;
+   - `dti-parse --path <aim>` → `dwi`; `dti-denoise` → `dti_denoised` (under cProfile: locate the ~170 s
+     spent outside the computation, phase 3);
    - copy `work\...\dti_registered` → `dti-dofs` → `dti-tensor`;
    - `run_old_rpbm.py` (sets `np.random.seed(0)`, then runs `dti-rpbm`) → `dti_rpbm`;
    - fake `dti_registered` → `dti-dofs`, `dti-tensor` on branch `~noreg`.

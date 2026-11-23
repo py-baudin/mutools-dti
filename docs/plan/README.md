@@ -73,6 +73,7 @@ commit; the commit message names the step.
 - B4 in-place NaNs: todo
 - B5/D9 `valid_voxels`: todo
 - B6 weighted-mean normalisation: todo
+- Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)

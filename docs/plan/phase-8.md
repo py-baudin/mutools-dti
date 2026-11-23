@@ -5,7 +5,8 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
 
 ## Steps
 One commit per fix with a before/after table on dataset 1 (median FA/MD/RD in the mask/ROI): B1–B6, D9
-rename. Decide D18 (4D on-disk format). Regenerate the new-code reference after each accepted change.
+rename, target `dwi` → `dti_parsed` (D2 exception; folder/target only, image names `dwi_ste_...` unchanged;
+`--input` choices and docs follow). Decide D18 (4D on-disk format). Regenerate the new-code reference after each accepted change.
 
 ## Decisions and measurements
 

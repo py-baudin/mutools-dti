@@ -199,7 +199,8 @@ tests/                # unit tests, dummy data only
 Outside the repo, in `DATA_ROOT\parity\` (D19): `compare_outputs.py`, `make_baseline.md`, `run_parity.py`
 (stage-wise and end-to-end comparisons), `run_old_rpbm.py`.
 
-Public names kept (D2): CLI `mutools-dti`, program names, target names, file names for dataset 1.
+Public names kept (D2): CLI `mutools-dti`, program names, target names, file names for dataset 1; except the
+target `dwi`, renamed `dti_parsed` after parity (Phase 8).
 
 ### 3.3 Switches for optional blocks (D8)
 - `pipeline.run(series, *, denoise=True, register=False, dofs=True, tensor=True, rpbm=False, **params)`:
@@ -281,7 +282,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | id | decision | value |
 |---|---|---|
 | D1 | branch | `refactor` from `main`; commits only after the user agrees |
-| D2 | package / CLI / program / target names | unchanged (`mutools_dti`, `mutools-dti`) |
+| D2 | package / CLI / program / target names | unchanged (`mutools_dti`, `mutools-dti`); exception (user, 2026-11-23): target `dwi` renamed `dti_parsed` in Phase 8, after parity (image names `dwi_ste_...` unchanged) |
 | D3 | fwqpbo | temporary extra `fwqpbo = ["mutools"]`, lazy import in `fatwater/fwqpbo.py` only; replaced in Phase 10b |
 | D4 | unused code | deleted in Phase 1, not ported |
 | D5 | `simple-ivim` | deleted in Phase 1 |
@@ -316,7 +317,8 @@ Pre-plan measurement (2026-11-23, env `mutools`, old code on `main`, Windows lap
 - The old `dti-dofs` is **deterministic** (run twice: 400/400 files bit-identical) → strict DOFS tolerances.
 - The differences from May 2025 do not come from mutools `fatwater` (same differences with `fatwater` from the
   2025-05-26 snapshot `93d08fa`). Not investigated further: `work/` is not the reference.
-- Denoise is the slowest stage; no performance work before parity.
+- Denoise is the slowest stage; no performance work before parity, except the vectorized LPCA patch stage
+  (phase 3 decision).
 
 ## 9. Questions
 
