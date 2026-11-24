@@ -17,8 +17,10 @@ CONFIG = {
     "interpolator": {"type": "linear", "mode": "nearest"},
 }
 
-# named settings (phase 10 comparison): stages after the rigid one start from its result
-_RIGID = {**CONFIG, "metric": "mi", "mask": "foreground"}
+# named settings (phase 10 comparison): stages after the rigid one start from its result.
+# Pyramid 2 levels: deeper pyramids diverged on dataset 2 (0.17 mm voxels: the coarse levels are a few pixels
+# wide); dataset 1 transformations identical for 2 to 5 levels.
+_RIGID = {**CONFIG, "metric": "mi", "mask": "foreground", "pyramid": {"type": "gaussian", "maxlevel": 2}}
 PRESETS = {
     "old": CONFIG,
     "rigid": _RIGID,

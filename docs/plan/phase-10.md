@@ -123,5 +123,11 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   `pipeline.register`); `pipeline.run(register=True)` (D20). Old settings: `--preset old --shot none`. Affine,
   B-spline and per-shot grouping stay available (`--preset`, `--shot idir`). Caveat: motion within a
   protocol is not corrected.
+- Full run on both subjects (2026-11-24, `DATA_ROOT\parity\run_pipeline.sh run_20261124`, RPBM skipped,
+  user): dataset 2 registration diverged with the 5-level pyramid (scans 22/23 already aligned, moved by
+  30-60 voxels; `p10\mouse_registration.png`): 0.17 mm voxels, coarse levels a few pixels wide. Preset
+  `rigid` now uses a 2-level pyramid: dataset 2 shifts < 0.5 voxel; dataset 1 transformations identical for
+  2-5 levels (FA/MD vs `r7` ≤ 1e-5). Dataset 2 tensor medians vs unregistered (phase 9): MD within 0.3 %,
+  FA within 0.7 %. `--scans` takes comma-separated values (`--scans 21 23 22` reads 23 and 22 as subject IDs).
 - MSE is not intensity-invariant: on a synthetic shift with the moving image scaled by 0.8, MSE finds a spurious
   1° rotation and +0.2 mm (unit test uses pure shifts). DW images vs the b-min reference: same bias expected.
