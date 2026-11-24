@@ -64,6 +64,14 @@ def flag(codes, mask, cause):
     return codes
 
 
+def inherit(codes, causes):
+    """set the codes `causes` (broadcast against `codes`) where no cause is set yet (in place); returns `codes`"""
+    causes = np.broadcast_to(np.asarray(causes, dtype=DTYPE), codes.shape)
+    unset = (codes == 0) & (causes != 0)
+    codes[unset] = causes[unset]
+    return codes
+
+
 def first_cause(codes, axis=-1):
     """first cause in chain order along `axis` (0 where all codes are 0)"""
     codes = np.asarray(codes)

@@ -1,4 +1,4 @@
-﻿"""Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
+"""Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
 
 import logging
 import sys
@@ -69,6 +69,8 @@ def denoise(series_list, coeff=1.3, overviews=True):
 ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms
 FIELD_STRENGTH = 2.89  # T
 DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices
+DOFS_CLIP = 5e4  # pair water/fat values above: invalid (`clipped`)
+MIN_B0_ECHOES = 3  # b0 fit: minimum number of valid b-min echoes (4 unknowns, 2 equations per complex echo)
 # names of the per-direction DOFS maps: <protocol>_idir<idir>_<map>
 DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 
@@ -77,22 +79,33 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     """Dixon olefinic fat suppression of multi-readout STE series.
 
     B0 and R2* maps from the b-min images of the protocol with the smallest mixing time; then, for each
-    protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean, saturated
-    voxels excluded. Image i of a direction is the readout (echo) i (rows sorted by readout).
+    protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Image i of a
+    direction is the readout (echo) i (rows sorted by readout). All protocols must share one grid.
 
-    Returns: water series (one per protocol: one image per direction, the weighted-mean water map; rows =
-    the first-readout row of each direction) and maps {name: volume}, names `<protocol>_...` (old names).
+    Invalid voxels (D24): twitches (b-min readouts of the first protocol: `|v| < 0.65 median` over the
+    readouts) and the DOFS foreground mask are flagged; the b0 fit skips the invalid echoes (NaN) and fits the
+    foreground voxels with at least `MIN_B0_ECHOES` valid echoes (the others inherit the first cause of their
+    echoes); a pair is invalid where one of its echoes is invalid, or clipped (`> DOFS_CLIP`); a direction
+    is invalid where all its pairs are (first cause of the pairs), or where the weighted mean is undefined.
+
+    Returns: water series (one per protocol: one image per direction, the weighted-mean water map, NaN where
+    invalid; rows = the first-readout row of each direction; `invalid` = codes of the directions) and maps
+    {name: volume}, names `<protocol>_...` (old names).
     """
     from .fatwater import dofs as fw
 
     series_list = [s.select(s.table.type == "STE") for s in series_list]
     series_list = sorted([s for s in series_list if len(s)], key=lambda s: s.params["mixtime"])
     first = series_list[0]
+    if any(s.signal.shape[:3] != first.signal.shape[:3] for s in series_list):
+        raise ValueError("DOFS: all protocols must share one grid")
+
     # b0 maps: geometry of the first protocol; per-protocol maps: geometry of their protocol (B1)
     def volume(arr, header=first.signal.header):
         return tomio.Volume(np.asarray(arr), **header)
 
     signals = {s.name: np.asarray(s.signal) for s in series_list}
+    codes = {s.name: np.array(s.invalid) for s in series_list}
 
     maps = {}
     # b=0 fat/water separation, first mixing time
@@ -100,19 +113,31 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     LOGGER.info("Fat/water separation (b0): %s", name)
     bmin = min(first.table.unique("bvalue"))
     bmin_pos = [i for i, row in enumerate(first.table.values()) if row["bvalue"] == bmin]
-    # copies: the twitch NaNs below are for the b0 maps only, not the per-direction DOFS (B4)
+    # copies: the NaNs below are for the b0 maps only, not the per-direction DOFS (B4)
     bminvols = [np.array(signals[name][..., i]) for i in bmin_pos]
     mask = fw.foreground_mask(bminvols)
-    # exclude muscle twitches
+    # muscle twitches: signal drop in one readout
     bmin_median = np.median(np.abs(np.stack(bminvols, axis=-1)), axis=-1)
-    for vol in bminvols:
-        vol[np.abs(vol) < 0.65 * bmin_median] = np.nan
-    nanmask = np.moveaxis(np.isnan(np.abs(np.stack(bminvols))), 0, -1)
-    maps["nanmask"] = volume(nanmask)
+    twitch = np.stack([np.abs(vol) < 0.65 * bmin_median for vol in bminvols], axis=-1)
+    maps["nanmask"] = volume(twitch)
+    sub = codes[name][..., bmin_pos]
+    iv.flag(sub, twitch, iv.Cause.TWITCH)
+    codes[name][..., bmin_pos] = sub
+    for series in series_list:
+        iv.flag(codes[series.name], ~mask[..., np.newaxis], iv.Cause.BACKGROUND_DOFS)
+
+    # b0 fit: invalid echoes skipped (NaN), voxels with too few valid echoes not fitted
+    bmin_codes = codes[name][..., bmin_pos]
+    for k, vol in enumerate(bminvols):
+        vol[bmin_codes[..., k] != 0] = np.nan
+    fitmask = mask & (np.sum(bmin_codes == 0, axis=-1) >= MIN_B0_ECHOES)
+    LOGGER.info("b0 fit: %d voxels (foreground: %d)", fitmask.sum(), mask.sum())
+    for series in series_list:
+        iv.inherit(codes[series.name], np.where(fitmask, 0, iv.first_cause(bmin_codes))[..., np.newaxis])
     spacing = np.array(first.signal.spacing)
-    b0res = fw.dofs_b0(echo_times, bminvols, mask=mask, B0=field_strength, spacing=spacing, method=method)
-    maps[name + "_b0_mask"] = volume(mask)
-    maps[name + "_b0_ffmap"] = volume(fw.make_ffmap(b0res["wmap"], b0res["fmap"], mask))
+    b0res = fw.dofs_b0(echo_times, bminvols, mask=fitmask, B0=field_strength, spacing=spacing, method=method)
+    maps[name + "_b0_mask"] = volume(fitmask)
+    maps[name + "_b0_ffmap"] = volume(fw.make_ffmap(b0res["wmap"], b0res["fmap"], fitmask))
     maps[name + "_b0_wmap"] = volume(b0res["wmap"])
     maps[name + "_b0_fmap"] = volume(b0res["fmap"])
     maps[name + "_b0_B0map"] = volume(b0res["b0map"])
@@ -126,36 +151,35 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
         LOGGER.info("Fat/water separation: %s", series.name)
         header = series.signal.header
         spacing = np.array(series.signal.spacing)
-        rows, wmeans = {}, []
+        rows, wmeans, dir_codes = {}, [], []
         for idir, group in series.groupby("idir"):
             positions = [series.index(image) for image in group.images]
             vols = [signals[series.name][..., i] for i in positions]
             bvalue = min(group.table.unique("bvalue"))
+            readouts = [row["readout"] for row in group.table.values()]
 
-            wmaps = []
+            wmaps, pair_codes = [], []
             for p, pair in enumerate(pairs):
                 wmap, fmap = fw.dofs(echo_times, vols, b0res, bvalue, pairs=[pair], B0=field_strength)
-                ffmap = fw.make_ffmap(wmap, fmap, mask)  # foreground mask (B2)
-                # clipping to avoid binning issues
-                wmap[wmap > 5e4] = 0
-                fmap[fmap > 5e4] = 0
+                ffmap = fw.make_ffmap(wmap, fmap, fitmask)  # foreground mask (B2)
+                # invalid echoes of the pair, then clipping (outliers, "binning issues")
+                echoes = [positions[readouts.index(echo + 1)] for echo in pair if echo + 1 in readouts]
+                pcode = iv.first_cause(codes[series.name][..., echoes])
+                iv.flag(pcode, (wmap > DOFS_CLIP) | (fmap > DOFS_CLIP), iv.Cause.CLIPPED)
+                iv.flag(pcode, ~(np.isfinite(wmap) & np.isfinite(fmap)), iv.Cause.NO_DUALECHO)
+                wmap[pcode != 0] = np.nan
+                fmap[pcode != 0] = np.nan
                 wmaps.append(wmap)
+                pair_codes.append(pcode)
                 prefix = pair_name(protocol=series.name, pair=p + 1, idir=int(idir))
                 maps[prefix + "_wmap"] = volume(wmap, header)
                 maps[prefix + "_fmap"] = volume(fmap, header)
                 maps[prefix + "_ffmap"] = volume(ffmap, header)
 
-            # invalid voxels of the two readouts of each pair
-            readouts = [row["readout"] for row in group.table.values()]
-            satmasks = []
-            for pair in pairs:
-                sat = np.zeros(wmaps[0].shape, dtype=bool)
-                for echo in pair:
-                    if echo + 1 in readouts:
-                        sat |= np.asarray(series.invalid[..., positions[readouts.index(echo + 1)]]) > 0
-                satmasks.append(sat)
-
-            avg = fw.average_pairs(wmaps, satmasks, spacing)
+            pair_codes = np.stack(pair_codes, axis=-1)
+            avg = fw.average_pairs(wmaps, [pc != 0 for pc in np.moveaxis(pair_codes, -1, 0)], spacing)
+            dcode = np.where(np.all(pair_codes != 0, axis=-1), iv.first_cause(pair_codes), 0).astype(iv.DTYPE)
+            iv.flag(dcode, ~np.isfinite(avg["weighted_mean"]), iv.Cause.WEIGHTS)
             prefix = dir_name(protocol=series.name, idir=int(idir))
             maps[prefix + "_wmap_mean"] = volume(avg["mean"], header)
             for p, weight in enumerate(avg["weights"]):
@@ -164,10 +188,14 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
 
             first_row = group.table[group.images[int(np.argmin(readouts))]]
             rows[prefix] = dict(first_row)
-            wmeans.append(np.asarray(avg["weighted_mean"]))
+            wmeans.append(np.where(dcode == 0, avg["weighted_mean"], np.nan))
+            dir_codes.append(dcode)
+            LOGGER.debug("%s: %s", prefix, iv.counts(dcode))
 
         water = tomio.Volume(np.stack(wmeans, axis=-1), **header)
-        water_list.append(DwiSeries(series.name, water, rows, params=dict(series.params)))
+        invalid = np.stack(dir_codes, axis=-1)
+        LOGGER.info("Water series %s, invalid voxels (any direction): %s", series.name, iv.counts(iv.first_cause(invalid)))
+        water_list.append(DwiSeries(series.name, water, rows, params=dict(series.params), invalid=invalid))
     return water_list, maps
 
 
@@ -175,7 +203,8 @@ def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
     """water series from stored DOFS maps (inverse of the naming in `dofs`).
 
     rows: {image name: row} of the DOFS input (all readouts and directions), with `protocol` fields
-    maps: {name: volume} holding the `<protocol>_idir<idir><suffix>` maps
+    maps: {name: volume} holding the `<protocol>_idir<idir><suffix>` maps, and `<protocol>_invalid` (codes of
+        the directions, `idir` order) when written (D24; older outputs: all valid)
     Returns one series per protocol (STE rows only): one image per direction, rows = first-readout rows
     named `<protocol>_idir<idir>` (as `dofs` returns).
     """
@@ -192,7 +221,8 @@ def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
             continue
         signal = tomio.Volume(np.stack(vols, axis=-1), **vols[0].header)
         params = constant_fields(table.values(), exclude=("protocol", "satmask"))
-        water_list.append(DwiSeries(protocol, signal, table, params=params))
+        invalid = maps.get(f"{protocol}_invalid")
+        water_list.append(DwiSeries(protocol, signal, table, params=params, invalid=invalid))
     return water_list
 
 
@@ -207,6 +237,9 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
     mask: voxels fitted, from the b-min image: "positive": voxels > 0 (enough when the background is zero or
         negative, e.g. DOFS water maps); "otsu": also above the Otsu threshold of its positive voxels (images
         with a positive noise background, e.g. ParaVision magnitude images).
+    Invalid voxels (D24): a voxel is fitted only if all its images are valid (`series.invalid`) and positive;
+    `<protocol>_invalid` holds the first cause of each voxel (images, then `not_positive`, `below_otsu`,
+    `negative_eigenvalue`); `_mask` = the fitted voxels; metrics NaN at every invalid voxel.
     Returns maps {name: volume}, names `<protocol>_<map>` (old names); `_lsq` maps with `return_lsq`.
     """
     from . import tensor
@@ -227,31 +260,43 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
         vols = [np.asarray(series.image(i)) for i in range(len(series))]
         bmat = siemens_to_rows([row["bmatrix"] for row in series.table.values()])
         bmin = vols[series.bmin()]
-        # exclude zero voxels (from saturation)
-        mask = bmin > 0
+        codes = iv.first_cause(series.invalid)
+        with np.errstate(invalid="ignore"):
+            iv.flag(codes, ~np.all(np.stack(vols) > 0, axis=0), iv.Cause.NOT_POSITIVE)
         if method == "otsu":
-            threshold = tensor.otsu_threshold(bmin[mask])
-            mask &= bmin > threshold
-            LOGGER.info("Tensor mask (Otsu): threshold %.4g, %d voxels", threshold, mask.sum())
+            threshold = tensor.otsu_threshold(bmin[codes == 0])
+            iv.flag(codes, ~(bmin > threshold), iv.Cause.BELOW_OTSU)
+            LOGGER.info("Tensor mask (Otsu): threshold %.4g", threshold)
+        mask = codes == 0
+        LOGGER.info("Tensor fit: %d voxels; excluded: %s", mask.sum(), iv.counts(codes))
 
         fit = tensor.tensor_calc(vols, bmat, mask=mask, return_lsq=return_lsq)
         S0, D, resid = fit[-3:]
         metrics, valid = tensor.dti_metrics(D, mask)
+        iv.flag(codes, mask & ~valid, iv.Cause.NEGATIVE_EIGENVALUE)
+        bad = codes != 0
+
+        def masked(arr):
+            arr = np.array(arr, dtype=float)
+            arr[bad] = np.nan
+            return volume(arr)
+
         if return_lsq:
             metrics_lsq, _ = tensor.dti_metrics(fit[1], mask)
-            maps[title + "_S0_lsq"] = volume(fit[0])
+            maps[title + "_S0_lsq"] = volume(np.where(mask, fit[0], np.nan))
             for name in ["MD", "FA", "e1", "e2", "e3"]:
-                maps[title + f"_{name}_lsq"] = volume(metrics_lsq[name])
+                maps[title + f"_{name}_lsq"] = volume(np.where(mask, metrics_lsq[name], np.nan))
 
         maps[title + "_mask"] = volume(mask)
-        maps[title + "_S0_fit"] = volume(S0)
-        maps[title + "_tensor"] = volume(D)
-        maps[title + "_resids"] = volume(resid)
+        maps[title + "_S0_fit"] = volume(np.where(mask, S0, np.nan))
+        maps[title + "_tensor"] = volume(np.where(mask[..., np.newaxis], D, np.nan))
+        maps[title + "_resids"] = volume(np.where(mask, resid, np.nan))
         for name in ["MD", "e1", "e2", "e3"]:
-            maps[title + f"_{name}"] = volume(metrics[name])
-        maps[title + "_RD"] = volume(metrics["Drad"])
-        maps[title + "_FA"] = volume(metrics["FA"])
-        maps[title + "_valid_voxels"] = volume(valid)
+            maps[title + f"_{name}"] = masked(metrics[name])
+        maps[title + "_RD"] = masked(metrics["Drad"])
+        maps[title + "_FA"] = masked(metrics["FA"])
+        maps[title + "_valid_voxels"] = volume(~bad)
+        maps[title + "_invalid"] = volume(codes)
     return maps
 
 
@@ -279,9 +324,11 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
     difftimes: diffusion times (ms), one per protocol; default: mixing time + `DIFFTIME_OFFSET`
     method, dictionary, seed: see `rpbm.fit_rpbm`
     qc: fit only voxels where RD (mostly) decreases with time, instead of the mask
-    D0 = mean axial diffusivity (e1) of the protocols after the first; voxels with a non-finite RD or D0 are
-    not fitted.
-    Returns maps {name: volume}: `RPBM_<param>`, `RPBM_u<param>` and the masks (old names).
+    D0 = mean axial diffusivity (e1) of the protocols after the first.
+    Invalid voxels (D24): voxels invalid in any protocol's tensor (`<protocol>_invalid`, when present; else a
+    non-finite RD or D0) are not fitted; `RPBM_invalid` holds the first cause: tensor causes, `background`
+    outside `mask`, `rpbm_qc`, `rpbm_outlier` (some parameter above its limit: that parameter is NaN).
+    Returns maps {name: volume}: `RPBM_<param>`, `RPBM_u<param>`, the masks (old names) and `RPBM_invalid`.
     """
     from scipy import ndimage
 
@@ -302,15 +349,21 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
     D0 = np.nanmean(AD[..., 1:], axis=-1)
     uD0 = np.nanstd(AD[..., 1:], axis=-1, ddof=1)
 
+    codes = iv.empty(mask.shape)
+    for p in protocols:
+        if p + "_invalid" in tensor_maps:
+            iv.inherit(codes, np.asarray(tensor_maps[p + "_invalid"]))
     finite_mask = np.all(np.isfinite(RD), axis=-1) & np.isfinite(D0)
+    iv.flag(codes, ~finite_mask, iv.Cause.NOT_POSITIVE)  # old tensor outputs (no codes): non-finite maps
     if qc:
         # RD decreasing, up to 1 step increasing by more than 1% of its median
         RDmed = np.nanmedian(RD, axis=-1)
         viol = np.sum(np.diff(RD, axis=-1) > 0.01 * RDmed[..., np.newaxis], axis=-1)
         decreasing = RD[..., 0] >= RD[..., -1] - 0.005 * RDmed
-        valid_mask = finite_mask & decreasing & (viol <= 1) & (RDmed > 0)
+        iv.flag(codes, ~(decreasing & (viol <= 1) & (RDmed > 0)), iv.Cause.RPBM_QC)
     else:
-        valid_mask = finite_mask & mask
+        iv.flag(codes, ~mask, iv.Cause.BACKGROUND)
+    valid_mask = codes == 0
 
     params, errors = rp.fit_rpbm(RD, D0, uD0, valid_mask, difftimes, method=method, dictionary=dictionary, seed=seed)
     maps = {}
@@ -318,9 +371,12 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
         maps[f"RPBM_{name}"] = volume(params[key])
     for key, name in RPBM_NAMES.items():
         maps[f"RPBM_u{name}"] = volume(errors[key])
+    outlier = valid_mask & np.any([~np.isfinite(params[key]) for key in RPBM_NAMES], axis=0)
+    iv.flag(codes, outlier, iv.Cause.RPBM_OUTLIER)
     maps["denoised_mask"] = volume(mask)
     maps["finite_mask"] = volume(finite_mask)
     maps["valid_mask"] = volume(valid_mask)
+    maps["RPBM_invalid"] = volume(codes)
     return maps
 
 
@@ -362,7 +418,7 @@ def run(
     tensor_params=None,
     rpbm_params=None,
 ):
-    """chain the processing stages, with switches for the optional blocks (overview Â§3.3)
+    """chain the processing stages, with switches for the optional blocks (overview §3.3)
 
     series_list: parsed series (target `dwi`)
     dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on

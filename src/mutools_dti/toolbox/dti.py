@@ -1,7 +1,9 @@
-﻿"""machines programs (thin wrappers: numerics in the library modules)."""
+"""machines programs (thin wrappers: numerics in the library modules)."""
 
 import machines as ma
 import tomio
+
+from .. import invalid as iv
 
 from .dicom import dicom_filter, dicom_loader
 from .handlers import data_rows, data_to_series, default_handler, invalid_name, load_invalid, series_to_data
@@ -86,10 +88,15 @@ def dti_dofs(input, parsed, method):
             codes = load_invalid(series.name, series.table, parsed["volumes"], series.signal.shape)
             if codes is not None:
                 series.invalid = tomio.Volume(codes, **series.signal.header)
-    _, maps = pipeline.dofs(series_list, method=method)
+    water, maps = pipeline.dofs(series_list, method=method)
+    for series in water:
+        # codes of the water images (one channel per direction, `idir` order)
+        maps[invalid_name(series.name)] = series.invalid
     # old layout: table rows of the input (STE images), derived maps only
     stes = [s.select(s.table.type == "STE") for s in series_list]
-    return series_to_data([s for s in stes if len(s)], maps, images=False)
+    out = series_to_data([s for s in stes if len(s)], maps, images=False)
+    out["labels"] = {"labels_invalid": iv.labels()}
+    return out
 
 
 @ma.machine()
@@ -119,7 +126,11 @@ def dti_tensorcalc(input, avg, testing, mask):
         print(f"Compute tensor for: {series.name}")
     maps = pipeline.fit_tensor(water, return_lsq=testing, mask=mask)
     # old layout: the input rows, unchanged
-    return {"volumes": maps, "info": {"metadata": input["info"]["metadata"]}}
+    return {
+        "volumes": maps,
+        "info": {"metadata": input["info"]["metadata"]},
+        "labels": {"labels_invalid": iv.labels()},
+    }
 
 
 @ma.machine()

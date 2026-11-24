@@ -37,6 +37,24 @@ def make_ffmap(wmap, fmap, mask=None):
     return ffmap
 
 
+def masked_median(arr, mask, size=3):
+    """median filter (cube of `size`) over the voxels of `mask` only, computed in the mask, NaN outside
+
+    Same as `ndimage.median_filter(arr, size)` (mode "reflect") where the whole cube is in the mask.
+    """
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    arr = np.asarray(arr, dtype=float)
+    mask = np.asarray(mask, dtype=bool)
+    half = size // 2
+    values = np.pad(np.where(mask, arr, np.nan), half, mode="symmetric")
+    windows = sliding_window_view(values, (size,) * arr.ndim)[mask]
+    out = np.full(arr.shape, np.nan)
+    with np.errstate(all="ignore"):
+        out[mask] = np.nanmedian(windows.reshape(len(windows), -1), axis=1)
+    return out
+
+
 def dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
     """water, fat, B0 and R2* maps from the multi-echo images of a (nominal) b=0 acquisition"""
     model = fatmodel.FatOlefinic()
@@ -57,9 +75,10 @@ def dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
         return_arguments=["wmap", "fmap", "b0map", "r2star", "resids"],
         **opts,
     )
-    # median-filter R2* to prevent artifacts (B3: the old code filtered twice)
+    # median-filter R2* to prevent artifacts (B3: the old code filtered twice); over the fitted voxels only
+    # (D24: the NaNs outside the mask spread into its edge with a plain median filter)
     r2star_unfiltered = r2star
-    r2star = ndimage.median_filter(r2star, 3)
+    r2star = masked_median(r2star, mask, 3)
     return {
         "wmap": wmap,
         "mask": mask,
@@ -129,42 +148,35 @@ def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_
     return wmap, fmap
 
 
-def average_pairs(wmaps, satmasks, spacing):
+def average_pairs(wmaps, invalid, spacing):
     """mean and weighted mean of the water maps of several echo pairs (similar to Fuehres et al., MRM 2023)
 
-    wmaps: list of water maps (one per pair); satmasks: list of bool masks of the saturated voxels of each
-    pair (excluded); spacing: voxel size (weights smoothed with sigma = 3 mm).
-    Returns {"mean": ..., "weights": [...], "weighted_mean": ...}; zeros count as missing values.
+    wmaps: list of water maps (one per pair); invalid: list of bool masks of the invalid voxels of each pair
+    (excluded, D24; 0 is a valid water value); spacing: voxel size (weights smoothed with sigma = 3 mm).
+    Returns {"mean": ..., "weights": [...], "weighted_mean": ...}; NaN where every pair is invalid.
     """
     spacing = np.asarray(spacing)
-    wmaps = [wmap * (np.asarray(satmask) == False) for wmap, satmask in zip(wmaps, satmasks)]  # noqa: E712
-    ref = wmaps[-1]
-    wmaps = np.array(wmaps)
-    wmaps[wmaps == 0] = np.nan
-    wmask = np.ma.masked_array(wmaps, np.isnan(wmaps))
+    wmaps = np.array([np.where(np.asarray(bad, dtype=bool), np.nan, wmap) for wmap, bad in zip(wmaps, invalid)])
+    missing = np.isnan(wmaps)
+    wmask = np.ma.masked_array(wmaps, missing)
+    none = np.all(missing, axis=0)
 
-    # PARITY: assignments of masked arrays into arrays, as the old code
-    mean = 0 * ref.copy()
-    mean[:] = np.ma.mean(wmask, axis=0)
+    mean = np.ma.mean(wmask, axis=0).filled(np.nan)
 
     # PARITY (B6): 99th percentile over the pairs (~max, NaN if one pair is NaN)
     norm = np.percentile(wmaps, 99, axis=0)
     weights = []
     for p in range(len(wmaps)):
-        weight = 0 * ref.copy()
-        tmp = np.squeeze(wmaps[p, ::]) / norm
-        v = tmp.copy()
-        v[np.isnan(v)] = 0
+        tmp = wmaps[p] / norm
+        v = np.where(np.isnan(tmp), 0, tmp)
         vv = ndimage.gaussian_filter(v, sigma=3 / spacing)
-        w = 0 * tmp + 1
-        w[np.isnan(tmp)] = 0
+        w = np.where(np.isnan(tmp), 0.0, 1.0)
         ww = ndimage.gaussian_filter(w, sigma=3 / spacing)
         ww[ww == 0] = np.nan
-        weight[:] = vv / ww
-        weights.append(weight)
+        weights.append(vv / ww)
 
     _weights = np.array(weights)
     _weights[_weights == 0] = 1e-5
-    weighted = 0 * ref.copy()
-    weighted[:] = np.ma.average(wmask, axis=0, weights=np.array(_weights) ** 4)
+    weighted = np.ma.average(wmask, axis=0, weights=_weights**4).filled(np.nan)
+    weighted[none] = np.nan
     return {"mean": mean, "weights": weights, "weighted_mean": weighted}

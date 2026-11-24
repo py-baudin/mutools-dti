@@ -4,6 +4,7 @@ import tomio
 
 from mutools_dti import pipeline, rpbm
 from mutools_dti.catalog import NanoDB
+from mutools_dti.invalid import Cause
 from mutools_dti.series import DwiSeries
 
 DIFFTIMES = [116.3, 216.3, 316.3, 416.3]
@@ -112,13 +113,27 @@ def test_pipeline_rpbm_and_roi():
     mask = np.ones(shape, dtype=bool)
     dic = small_dictionary()
     maps = pipeline.rpbm(tensor_maps, protocols, mask, dictionary=dic, seed=0)
-    assert len(maps) == 19
+    assert len(maps) == 20
     assert maps["RPBM_tau"].shape == shape and maps["RPBM_tau"].spacing == (2.0, 2.0, 9.0)
     assert not maps["valid_mask"][0, 0, 0] and np.isnan(maps["RPBM_tau"][0, 0, 0])
+    assert maps["RPBM_invalid"][0, 0, 0] == Cause.NOT_POSITIVE  # old tensor maps (no codes): non-finite RD
     again = pipeline.rpbm(tensor_maps, protocols, mask, dictionary=dic, seed=0)
     np.testing.assert_array_equal(maps["RPBM_zeta"], again["RPBM_zeta"])
     with pytest.raises(ValueError):
         pipeline.rpbm(tensor_maps, protocols, mask, difftimes=[1, 2, 3, 4], dictionary=dic)
+
+    # D24: tensor codes of any protocol exclude the voxel, first cause kept; outside the mask: background
+    # (the mask is hole-filled in-plane: a corner voxel is not a hole)
+    codes = np.zeros(shape, np.uint8)
+    codes[1, 1, 1] = Cause.NEGATIVE_EIGENVALUE
+    tensor_maps["p200_invalid"] = tomio.Volume(codes, **header)
+    mask[3, 3, 0] = False
+    maps = pipeline.rpbm(tensor_maps, protocols, mask, dictionary=dic, seed=0)
+    inv = np.asarray(maps["RPBM_invalid"])
+    assert inv[1, 1, 1] == Cause.NEGATIVE_EIGENVALUE and np.isnan(maps["RPBM_tau"][1, 1, 1])
+    assert inv[3, 3, 0] == Cause.BACKGROUND and not maps["valid_mask"][3, 3, 0]
+    fitted = np.asarray(maps["valid_mask"]) > 0
+    assert set(np.unique(inv[fitted])) <= {0, Cause.RPBM_OUTLIER} and np.all(inv[~fitted] != 0)
 
     # roi: b-min image of the first readout of the smallest mixing time
     signal = tomio.Volume(rng.normal(size=shape + (4,)), **header)

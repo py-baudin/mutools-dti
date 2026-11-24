@@ -219,6 +219,48 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
 
 (medians over the tensor mask, now about the denoise foreground: not comparable with the earlier rows)
 
+- **S4–S6 (2026-11-24, one commit: they share `pipeline.py`)**. User (2026-11-24): a dual-echo value clipped
+  at 0 is not invalid (a small negative value is noise): 0 is a valid water value, no more "0 = missing".
+  - S4 DOFS: `twitch` flagged on the b-min readouts of the first protocol (`nanmask` still written),
+    `background_dofs` outside the DOFS foreground (all protocols, one grid required); the b0 fit takes the
+    invalid b-min echoes as NaN (any cause, the B4 copies) and fits the foreground voxels with ≥ 3 valid
+    echoes (`MIN_B0_ECHOES`; the others inherit the first cause of their echoes); a pair is invalid where an
+    echo is invalid, `clipped` (`> DOFS_CLIP` = 5e4, pair maps NaN instead of 0) or non-finite
+    (`no_dualecho`); `average_pairs` takes the per-pair invalid masks (0 kept as a value; NaN where every
+    pair is invalid); a direction is invalid where all its pairs are (first cause) or the weighted mean is
+    NaN (`weights`, B6 normalisation unchanged); the water series carries the direction codes, written as
+    `dti_dofs/<protocol>_invalid.mha` (4D, one channel per direction) and read back by `dofs_series`.
+  - Found while checking S4 (`p8\9-S4`): the R2* median filter spread the NaNs outside the fit mask into
+    914 edge voxels of the fit (NaN R2*, then NaN pair maps, flagged `no_dualecho` by the guard). The old
+    code had it too (edge then in the background). Fixed: `fatwater.dofs.masked_median` (median over the
+    in-mask neighbours; equal to `median_filter` where the cube is inside the mask).
+  - S5 tensor: fitted voxels = all images valid and positive (`not_positive` for the rest: B9 fixed),
+    `below_otsu`, `negative_eigenvalue`; `<protocol>_invalid` (3D, first cause); metrics, S0, tensor and
+    residuals NaN at invalid voxels; `_mask` = fitted voxels; `_valid_voxels` = code 0.
+  - S6 RPBM: `RPBM_invalid` = first cause over the protocols' tensor codes, then `background` (outside the
+    mask) or `rpbm_qc`, then `rpbm_outlier` (some parameter above its limit); the codes replace the
+    `isfinite` test (kept for old tensor outputs, flagged `not_positive`). Unit tests only (no RPBM run on
+    dataset 1 in this step: 1 h 30 with dictionary generation).
+  - Tests: `test_dofs_invalid`, `test_masked_median`, `test_average_pairs` (0 valid, all pairs invalid),
+    `test_pipeline_fit_tensor_invalid` (B9), `test_pipeline_rpbm_and_roi` (codes).
+  - `p8\10-S6` vs `p8\8-S3`: b0 fit 43852 → 26889 voxels (DOFS foreground ∩ ≥ 3 valid echoes, ≈ denoise
+    foreground). Tensor codes (tm100 / tm200 / tm300 / tm400): saturated 53 / 16 / 15 / 15, twitch 31 / 0 / 0 /
+    0, weights 5 / 1 / 0 / 1, not_positive 1382 / 708 / 644 / 728 (a direction with water exactly 0: valid
+    water, but the log-linear start of the fit needs > 0), negative_eigenvalue 3447 / 2541 / 2667 / 2140; valid
+    21102 / 22376 / 22023 / 22366; no FA = 1 left, all metrics finite on valid voxels. On the voxels valid in
+    both: FA −0.0016 to +0.0020, MD +0.2 % to +0.5 %. `parity\medians.py`: "wmean NaN" now counts inside the
+    mask (0 everywhere; 8-S3 recomputed: 0 / 0 / 3 / 0).
+
+| snapshot | protocol | FA | MD | RD | wmean | wmean NaN (in mask) |
+|---|---|---|---|---|---|---|
+| 10-S6 | tm100 | 0.26382 | 1.4356 | 1.2312 | 1052 | 0 |
+| 10-S6 | tm200 | 0.28509 | 1.3532 | 1.1388 | 955.06 | 0 |
+| 10-S6 | tm300 | 0.30297 | 1.305 | 1.0809 | 896.44 | 0 |
+| 10-S6 | tm400 | 0.31722 | 1.2584 | 1.0289 | 885.5 | 0 |
+
+  Open (user): the `not_positive` voxels (3 to 5 % of the foreground) could be fitted (the Levenberg-Marquardt
+  fit accepts a 0 signal; only the log-linear initial guess needs > 0, e.g. start from the other directions).
+
 Draft (before the user choices):
 
 Rule: invalid voxels get a mask in the stage that detects them; every later stage uses it. Applied to the

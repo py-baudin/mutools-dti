@@ -1,4 +1,4 @@
-﻿import itertools
+import itertools
 
 import numpy as np
 import pytest
@@ -68,12 +68,13 @@ def test_run_options():
         pipeline.run(series_list, tensor=False, rpbm=True)
 
 
-def test_dofs_twitch_nans_not_in_place(monkeypatch):
-    """B4: the b-min twitch NaNs feed the b0 maps only, not the inputs nor the per-direction DOFS"""
+def test_dofs_invalid(monkeypatch):
+    """D24 in DOFS: invalid echoes NaN in the b0 fit only (inputs unchanged, B4); twitch flagged on the b-min
+    readouts of the first protocol, pairs with an invalid echo dropped, codes carried by the water series"""
     from mutools_dti.fatwater import dofs as fw
 
     def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
-        assert any(np.isnan(v).any() for v in volumes)  # twitch exclusion applied here
+        assert any(np.isnan(v).any() for v in volumes)  # invalid echoes skipped here
         shape = volumes[0].shape
         return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
                 "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
@@ -81,14 +82,34 @@ def test_dofs_twitch_nans_not_in_place(monkeypatch):
 
     monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
     series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6))
+    # a saturated echo (readout 5 = echo index 4, pair 1) in direction 3 of p200
+    p200 = series_list[2]
+    sat = p200.images.index("p200_ro5_idir3")
+    p200.flag(np.pad(np.ones((1, 1, 1), bool), [(6, 5), (6, 5), (2, 1)]), Cause.SATURATED, images=[sat])
     before = [np.array(s.signal) for s in series_list]
-    _, maps = pipeline.dofs(series_list)
+    water, maps = pipeline.dofs(series_list)
     for s, ref in zip(series_list, before):
         np.testing.assert_array_equal(np.asarray(s.signal), ref)
-    assert np.asarray(maps["nanmask"]).any()
-    mask = np.asarray(maps["p100_b0_mask"]) > 0
-    for p in (1, 2, 3):
-        assert np.isfinite(np.asarray(maps[f"p100_pair{p}_idir01_wmap"])[mask]).all()
+
+    twitch = np.asarray(maps["nanmask"])
+    assert twitch.any()
+    fit = np.asarray(maps["p100_b0_mask"]) > 0
+    w100 = {s.name: s for s in water}["p100"]
+    codes = np.asarray(w100.invalid)
+    assert codes.shape == w100.signal.shape and set(np.unique(codes)) <= {0, Cause.TWITCH, Cause.BACKGROUND_DOFS}
+    assert not np.any(codes[..., 1:] == Cause.TWITCH)  # twitch: b-min direction only
+    for p, (e1, e2) in enumerate(pipeline.DOFS_PAIRS, start=1):
+        wmap = np.asarray(maps[f"p100_pair{p}_idir01_wmap"])
+        hit = fit & (twitch[..., e1] | twitch[..., e2])
+        assert np.isnan(wmap[hit]).all() and np.isfinite(wmap[fit & ~hit]).all()
+        assert np.isfinite(np.asarray(maps[f"p100_pair{p}_idir02_wmap"])[fit]).all()
+    # water NaN exactly where the direction is invalid
+    assert np.array_equal(np.isnan(np.asarray(w100.signal)), codes != 0)
+
+    w200 = {s.name: s for s in water}["p200"]
+    assert np.isnan(np.asarray(maps["p200_pair1_idir03_wmap"])[6, 6, 2])
+    assert np.isfinite(np.asarray(maps["p200_pair2_idir03_wmap"])[6, 6, 2])
+    assert w200.invalid[6, 6, 2, 2] == 0  # other pairs left: direction valid
 
 
 def test_first_readout_and_rpbm_mask():

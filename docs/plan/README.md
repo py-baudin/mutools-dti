@@ -81,12 +81,11 @@ commit; the commit message names the step.
 - B5/D9 `valid_voxels`: done (2026-11-24), rename only
 - B6 weighted-mean normalisation: moved to phase 10a (DOFS weighted averaging revised, user)
 - Masked voxels: audit of every exclusion along the chain (cause, why): done (2026-11-24), table in phase-8.md; found B9; rule D24 (user)
-- B9 unfitted voxels left in the tensor mask (FA 1, MD 0, valid): todo (fixed by S5)
+- B9 unfitted voxels left in the tensor mask (FA 1, MD 0, valid): done (2026-11-24) with S5
 - Invalid-voxel flow D24 (user, 2026-11-24), steps in phase-8.md:
   - S1 data model (`invalid.py`, `DwiSeries.invalid`, handlers): done (2026-11-24), values unchanged
   - S2 parse, S3 denoise: done (2026-11-24); tensor mask ~ denoise foreground (−14k voxels), FA +0.002 on the common mask
-  - S4 DOFS: todo
-  - S5 tensor (B9), S6 RPBM: todo
+  - S4 DOFS, S5 tensor (B9), S6 RPBM: done (2026-11-24), one commit; + R2* filter NaN spread fixed; open: fit the `not_positive` voxels (water 0 in a direction)?
   - S7 D14 NaN no longer -1: todo
 - Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo

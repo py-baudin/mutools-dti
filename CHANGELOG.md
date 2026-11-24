@@ -44,7 +44,17 @@ the rewrite reaches parity.
 - Invalid voxels (rule D24: flagged by the stage that detects them, excluded by every later stage):
   `invalid.py` cause codes; `DwiSeries.invalid` (uint8 per image voxel) replaces `satmask`; outputs with
   images write `<protocol>_invalid.mha` (4D) and `labels_invalid.txt` instead of the per-image
-  `saturation_mask_*` files and the `satmask` row fields (old outputs still read).
+  `saturation_mask_*` files and the `satmask` row fields (old outputs still read). Denoising leaves invalid
+  voxels out of the noise estimation and the LPCA patches and flags the background; DOFS flags twitches,
+  its foreground, clipped and undefined pair values, skips invalid echoes in the b0 fit and invalid pairs in
+  the averaging (a water value of 0 is now a value, not "missing"); the tensor fit uses only voxels with all
+  images valid and positive (`dti_fit/<protocol>_invalid`, NaN metrics elsewhere); RPBM uses the tensor
+  codes (`RPBM_invalid`).
+
+### Fixed (phase 8)
+- Voxels left in the tensor mask but not fitted (a non-positive direction) were written with FA 1, MD 0 and
+  counted as valid (B9).
+- R2* median filter: the NaNs outside the b0 fit mask spread into its edge voxels (masked median now).
 - `dti_fit/<protocol>_invalid_voxels` renamed `<protocol>_valid_voxels` (it holds the valid voxels: B5, D9).
 
 ### Fixed
