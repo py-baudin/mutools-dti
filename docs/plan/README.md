@@ -9,7 +9,7 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-24)
-- Phase 10 in progress (2026-11-24): registration ported (old settings), rigid settings compared (candidate mi + foreground mask); next: non-rigid step (user), then downstream check. Comparison: `DATA_ROOTparitympare_registration.py`.
+- Phase 10 in progress (2026-11-24): registration ported (old settings), rigid settings compared (candidate mi + foreground mask); next: non-rigid step (user), then downstream check. Comparison: `DATA_ROOT\parity\compare_registration.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
