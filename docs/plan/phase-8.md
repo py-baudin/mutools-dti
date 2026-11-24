@@ -284,6 +284,11 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
   `PARSED=<branch>`. `dwi~s7` (new parse): 4 × (`<protocol>.mha`, `_invalid.mha`) + metadata, format, labels.
   `p8\12-S7` (chain from `dwi~s7`) vs `p8\11-zero`: all volumes identical (`dti_dofs` 406, `dti_fit` 50),
   `labels_invalid.txt` differs (cause renamed after `10-S6`), `format.yml` added; medians identical.
+- **D2 rename (2026-11-24)**: target `dwi` → `dti_parsed` (outputs of `dti-parse`, `dti-parse-bruker`; inputs
+  of `dti-denoise`, `dti-dofs --input`/`parsed`, `dti-tensor --input`, `dti-rpbm --mask`). No fallback to
+  `dwi`: existing folders are renamed by hand (CHANGELOG). New parse `dti_parsed~s13` vs `dwi~s7`: 11/11 files
+  identical; `run_phase8_chain.sh` now copies into `dti_parsed~c<LABEL>` (default `PARSED=dti_parsed~s13`);
+  `p8\13-parsed` vs `p8\12-S7`: `dti_dofs` 407/407, `dti_fit` 51/51 identical, medians identical.
 
 Draft (before the user choices):
 

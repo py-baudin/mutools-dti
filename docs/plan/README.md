@@ -9,7 +9,7 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-24)
-- Phase 8 in progress (user, 2026-11-23); then phase 10. Masked-voxel audit done; rule D24 (invalid voxels masked early, mask used downstream): steps S1–S7. Before/after method: phase-8.md (`run_phase8.sh`).
+- Phase 8: every step done or moved (2026-11-24); next phase 10. Masked-voxel audit done; rule D24 (invalid voxels masked early, mask used downstream): steps S1–S7. Before/after method: phase-8.md (`run_phase8.sh`).
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
@@ -88,7 +88,7 @@ commit; the commit message names the step.
   - S4 DOFS, S5 tensor (B9), S6 RPBM: done (2026-11-24), one commit; + R2* filter NaN spread fixed
   - Zero signals fitted in the tensor (user): done (2026-11-24); 579 of 3462 voxels recovered, most others negative eigenvalue
   - S7 D14 NaN no longer -1: done (2026-11-24) with D18
-- Target `dwi` renamed `dti_parsed` (D2): todo
+- Target `dwi` renamed `dti_parsed` (D2): done (2026-11-24), values identical
 - D18 on-disk format decided: done (2026-11-24), format 2: 4D images per protocol (user), `format.yml`; values identical
 - D14 NaN as -1 replaced by a separate mask file: replaced by S1/S7 (cause-code volumes)
 

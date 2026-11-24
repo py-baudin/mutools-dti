@@ -156,9 +156,9 @@ def test_read(study):
 
 def test_handler_roundtrip_and_tensor(study, tmp_path):
     series_list = reader.read(reader.select_scans(study))
-    (tmp_path / "dwi").mkdir()
-    handlers.default_handler.save(None, tmp_path / "dwi", handlers.series_to_data(series_list))
-    loaded, _ = handlers.data_to_series(handlers.default_handler.load(None, tmp_path / "dwi"))
+    (tmp_path / "dti_parsed").mkdir()
+    handlers.default_handler.save(None, tmp_path / "dti_parsed", handlers.series_to_data(series_list))
+    loaded, _ = handlers.data_to_series(handlers.default_handler.load(None, tmp_path / "dti_parsed"))
     assert [s.name for s in loaded] == [s.name for s in series_list]
     assert loaded[1].params["mixtime"] == 29.2 and loaded[1].params["type"] == "STE"
     assert np.allclose(loaded[1].signal, series_list[1].signal)

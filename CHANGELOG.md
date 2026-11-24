@@ -29,12 +29,14 @@ the rewrite reaches parity.
 - `dti-roi` on `DwiSeries` (`pipeline.roi`).
 - `pipeline.run`: chains the stages with switches (`denoise`, `register` (not yet), `dofs`, `tensor`,
   `rpbm`); DOFS skipped for single-readout protocols (tensor then fitted on the first-readout magnitude).
-- Upstream target choice on the step programs: `dti-dofs --input dti_registered|dti_denoised|dwi`,
-  `dti-tensor --input dti_dofs|dti_registered|dti_denoised|dwi`, `dti-rpbm --mask dti_denoised|dwi`. Use
+- Upstream target choice on the step programs: `dti-dofs --input dti_registered|dti_denoised|dti_parsed`,
+  `dti-tensor --input dti_dofs|dti_registered|dti_denoised|dti_parsed`, `dti-rpbm --mask dti_denoised|dti_parsed`. Use
   `--branch` for a non-default chain (the output target does not record the choice).
 - Authors in `pyproject.toml` and LICENSE: Pierre-Yves Baudin and Susanne S. Rauh.
 
 ### Changed
+- Target `dwi` (output of `dti-parse`, `dti-parse-bruker`) renamed `dti_parsed`: rename the `dwi` folders of
+  existing outputs to `dti_parsed` (contents unchanged; image names `dwi_ste_...` kept).
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
   matplotlib, pillow, pyyaml. `mutools` is only needed by the temporary extra `fwqpbo`.
 - `Formatter` accepts formats with literal text after the last field.

@@ -420,7 +420,7 @@ def run(
 ):
     """chain the processing stages, with switches for the optional blocks (overview §3.3)
 
-    series_list: parsed series (target `dwi`)
+    series_list: parsed series (target `dti_parsed`)
     dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on
         the magnitude of the first readout (`first_readout`)
     rpbm: needs `tensor`; mask from `rpbm_mask`

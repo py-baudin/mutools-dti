@@ -16,13 +16,13 @@ from .handlers import (
     series_to_data,
 )
 
-# dicom filter for dwi
+# dicom filter for the DWI series
 dicom_filter_dwi = ma.machine(dicom_filter, output="stack_dwi")
 
 
 @ma.machine()
 @ma.input("stack", "stack_dwi")
-@ma.output("dwi", handler=default_handler)
+@ma.output("dti_parsed", handler=default_handler)
 @ma.parameter("source", ma.Choice(["auto", "aim"]), default="auto", help="DWI data source")
 def dti_parse(stack, source):
     """parse DWI DICOM data"""
@@ -51,7 +51,7 @@ def bruker_loader(path, scans, match):
 
 @ma.machine()
 @ma.input("scans", "bruker_scans")
-@ma.output("dwi", handler=default_handler)
+@ma.output("dti_parsed", handler=default_handler)
 def dti_parse_bruker(scans):
     """parse Bruker ParaVision DWI data (2dseq, visu_pars, method)"""
     from ..readers import bruker
@@ -66,7 +66,7 @@ prog_parse_bruker = [bruker_loader, dti_parse_bruker]
 
 
 @ma.machine()
-@ma.input("data", "dwi", handler=default_handler)
+@ma.input("data", "dti_parsed", handler=default_handler)
 @ma.parameter("coeff", float, default=1.3, help="LPCA threshold coefficient")
 @ma.output("dti_denoised", handler=default_handler)
 def dti_denoise(data, coeff):
@@ -81,8 +81,10 @@ def dti_denoise(data, coeff):
 
 
 @ma.machine()
-@ma.input("input", ["dti_registered", "dti_denoised", "dwi"], handler=default_handler, default="dti_registered")
-@ma.input("parsed", "dwi", handler=default_handler)
+@ma.input(
+    "input", ["dti_registered", "dti_denoised", "dti_parsed"], handler=default_handler, default="dti_registered"
+)
+@ma.input("parsed", "dti_parsed", handler=default_handler)
 @ma.output("dti_dofs", handler=default_handler)
 @ma.parameter("method", ma.Choice(["fwqpbo"]), default="fwqpbo", help="b0 fat/water separation method")
 def dti_dofs(input, parsed, method):
@@ -92,7 +94,7 @@ def dti_dofs(input, parsed, method):
     series_list, _ = data_to_series(input)
     for series in series_list:
         if invalid_name(series.name) not in input["volumes"]:
-            # old `dti_denoised` outputs: the saturation masks are in `dwi`
+            # old `dti_denoised` outputs: the saturation masks are in `dti_parsed`
             codes = load_invalid(series.name, series.table, parsed["volumes"], series.signal.shape)
             if codes is not None:
                 series.invalid = tomio.Volume(codes, **series.signal.header)
@@ -109,7 +111,7 @@ def dti_dofs(input, parsed, method):
 
 @ma.machine()
 @ma.input(
-    "input", ["dti_dofs", "dti_registered", "dti_denoised", "dwi"], handler=default_handler, default="dti_dofs"
+    "input", ["dti_dofs", "dti_registered", "dti_denoised", "dti_parsed"], handler=default_handler, default="dti_dofs"
 )
 @ma.output("dti_fit", handler=default_handler)
 @ma.parameter("avg", default="_wmap_weighted_mean", help="suffix of the DOFS water maps to fit")
@@ -167,7 +169,7 @@ def dti_roi(data, labels, no_labels):
 
 @ma.machine()
 @ma.input("data", "dti_fit", handler=default_handler)
-@ma.input("mask", ["dti_denoised", "dwi"], handler=default_handler, default="dti_denoised")
+@ma.input("mask", ["dti_denoised", "dti_parsed"], handler=default_handler, default="dti_denoised")
 @ma.output("dti_rpbm", handler=default_handler)
 @ma.parameter("difftimes", default=None, help="diffusion times in ms, comma-separated (default: mixtime + 16.3)")
 @ma.parameter("QC", bool, default=False, help="fit voxels with a decreasing RD instead of the denoising mask")
@@ -184,7 +186,7 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
     rows = data_rows(data)
     mixtimes = {row["protocol"]: row["mixtime"] for row in rows.values()}
     first = min(mixtimes, key=lambda p: mixtimes[p])
-    # denoising foreground mask: first protocol, first readout; computed if absent (e.g. `--mask dwi`)
+    # denoising foreground mask: first protocol, first readout; computed if absent (e.g. `--mask dti_parsed`)
     mask_rows = data_rows(mask)
     mask_name = f"{first}_ro{min(r['readout'] for r in mask_rows.values() if r['protocol'] == first):02d}_mask"
     if mask_name in mask["volumes"]:
