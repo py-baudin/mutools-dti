@@ -8,8 +8,8 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 `dropped (why)`. At the end of a step: its status line here and its decisions in the phase file, in the same
 commit; the commit message names the step.
 
-## Next (2026-11-23)
-- Phase 8 in progress (user, 2026-11-23); then phase 10. Before/after method: phase-8.md (`run_phase8.sh`).
+## Next (2026-11-24)
+- Phase 8 in progress (user, 2026-11-23); then phase 10. Masked-voxel audit done: user decisions pending (B9 fix, labels, twitch rule). Before/after method: phase-8.md (`run_phase8.sh`).
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
@@ -80,7 +80,8 @@ commit; the commit message names the step.
 - B4 in-place NaNs: done (2026-11-23), tm100 only; +2718 voxels in the tm100 tensor mask (old accidental exclusion; twitch rule decided in the audit)
 - B5/D9 `valid_voxels`: done (2026-11-24), rename only
 - B6 weighted-mean normalisation: moved to phase 10a (DOFS weighted averaging revised, user)
-- Masked voxels: audit of every exclusion along the chain (cause, why): todo
+- Masked voxels: audit of every exclusion along the chain (cause, why): done (2026-11-24), table in phase-8.md; found B9; label scheme proposed, waiting for the user
+- B9 unfitted voxels left in the tensor mask (FA 1, MD 0, valid): todo
 - Masked voxels: label volume, one label per cause (with D14/D18): todo
 - Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo

@@ -98,3 +98,59 @@ in the mask, NaN count). Reference before any fix: `p8\0-ref` (code at `v2.0.dev
   unchanged: True for the mask voxels with no negative eigenvalue). `parity\sanity_mouse.py` follows.
   `p8\5-B5` vs `p8\4-B4`: `dti_dofs` 401/401 and `dti_fit` 45/45 identical after the name mapping; medians
   unchanged.
+
+### Masked-voxel audit (2026-11-24)
+
+Code at 15582a9; counts on dataset 1, `p8\5-B5` (no registration, 82944 voxels, 4 protocols × 7 directions ×
+6 readouts). "Partial" = the voxel keeps a value computed from fewer data; "voxel" = the voxel loses its value.
+
+| # | stage | where | condition | why | effect | seen later | dataset 1 |
+|---|---|---|---|---|---|---|---|
+| 1 | parse (AIM) | `readers/siemens_aim.py` | `abs > 4094.5` per image | ADC saturation (12 bit) | `satmask` per image, signal unchanged | DOFS (#9) only; denoise and tensor-without-DOFS use the saturated signal | 287 / 69 / 8 / 1 voxels (tm100..400, any image) |
+| 1b | parse (Bruker) | `readers/bruker.py` | none | | | | |
+| 2 | denoise | `denoise.foreground_mask` | mean magnitude of the b-min image > 5th pct of its unique values | background | `_ro<k>_mask` written; **not used by denoising** (LPCA runs on all voxels) | RPBM mask (#15) | 27338 (tm100 ro01) |
+| 3 | denoise | `lpca_patches` / Rician lookup | `norm ≈ 0` → NaN; SNR outside the Rice table → LPCA value kept | numerical | never hit (every voxel is in a patch) | | 0 |
+| 4 | DOFS b0 | `fatwater.dofs.foreground_mask` | mean b-min magnitude (all readouts, first protocol) > 60th pct of its unique values, holes filled, dilated 2 voxels in-plane | background | outside: fwqpbo not run, NaN b0 maps; per-direction maps NaN (#6) | everything after: water 0 → tensor mask (#12) | 43835 inside |
+| 5 | DOFS b0 | `pipeline.dofs` (twitch) | per b-min readout: `abs < 0.65 × median over readouts` → NaN (copies, B4) | muscle twitch (signal drop in one readout) | partial: fwqpbo fits the voxel without those echoes (NaN residuals set to 0, `pcls_dict`); `nanmask` written | no (`nanmask` read by nobody) | 41059 voxels with ≥1 flagged readout, 19885 in #4 |
+| 6 | DOFS dir | `fatwater.dofs.dofs` | outside #4 | background | pair water/fat maps NaN | `average_pairs` → 0 (#10) | |
+| 7 | DOFS dir | `dualecho.dual_echo`, `dofs` | `d1, d2 < 0` clipped to 0; `B < 0` → 0 | no real dual-echo solution / noise | pair water map can be exactly 0 | `average_pairs`: 0 = missing (#10) | with #8: 8.7k voxels per pair × direction (of 43835) |
+| 8 | DOFS dir | `pipeline.dofs` | pair `wmap > 5e4` → 0 (same for fmap) | "binning issues" (old comment) | pair water map 0 | as #7; indistinguishable from #7 on disk | see #7 |
+| 9 | DOFS dir | `pipeline.dofs` → `average_pairs` | either readout of the pair saturated (#1) | saturation | partial: pair dropped from the mean | | |
+| 10 | DOFS dir | `average_pairs` | pair water map 0 or NaN (#6–#9) | missing value | partial: pair dropped; all 3 pairs missing → direction mean and weighted mean **0** (masked mean) | tensor (#12, #13) | 4.3–4.5k voxels per direction in #4 |
+| 11 | DOFS dir | `average_pairs` | 99th-pct normalisation NaN → weight NaN (B6) | | weighted mean NaN | tensor (#13) | 0 since B3 (by chance) |
+| 12 | tensor | `pipeline.fit_tensor` | b-min water `> 0` (`positive`), + Otsu (`otsu`) | background, saturation, #10 on the b-min direction | `_mask` | metrics computed on `_mask` | 39518 / 39716 / 39710 / 39731 |
+| 13 | tensor | `tensor.tensor_calc` | any direction `≤ 0` or NaN (#10 or #11 on a non-b-min direction) | log of the signal | **voxel not fitted but left in `_mask`**: D = 0, then FA = 1, MD = RD = e = 0, `valid` True (**B9**) | medians, RPBM | 1221 / 1024 / 1093 / 1047 |
+| 14 | tensor | `tensor._fit_lm` | not converged in 100 iterations | | kept (warning) | | |
+| 15 | tensor | `tensor.dti_metrics` | any eigenvalue < 0 | non-physical tensor | metrics NaN, `valid_voxels` False | RPBM (`finite_mask`) | 9706 / 9421 / 9795 / 9089 (3326 / 2776 / 3204 / 2544 in #2) |
+| 16 | tensor | `tensor.dti_metrics` | FA > 1 → 1; diffusivities > 3e-3 → 3e-3 | outliers | clipped values, no flag | RPBM | |
+| 17 | RPBM | `pipeline.rpbm` | #2 of the first protocol and first readout (recomputed if absent), holes filled in-plane; RD and D0 finite (#15 in any protocol); `--QC`: RD (mostly) decreasing instead of #2 | background, invalid tensors, non-monotonic RD | NaN parameters; `denoised_mask`, `finite_mask`, `valid_mask` written | | |
+| 18 | RPBM | `rpbm.fit_rpbm` | parameter > `CLIP` → NaN (uncertainty kept) | outliers | NaN parameter | | |
+| 19 | on disk | `toolbox/handlers.py` | NaN, ±inf written as -1; float values ≈ -1 read as NaN | D14 | ambiguous | | |
+
+Findings:
+- **B9 (new)**: #13. The unfitted voxels look like valid fits with FA 1 and MD 0 and are counted in the
+  `medians.md` FA/MD/RD medians and fed to RPBM (finite RD 0). Fix: `_mask` = the voxels actually fitted
+  (or NaN metrics and `valid` False for them).
+- 0 means "missing" in the DOFS averaging (#7, #8, #10): a real water value of 0 and a missing value are the same,
+  and three different causes (background, no dual-echo solution, clipping) end up as one 0. Then a direction
+  with no water value makes the voxel unfittable (#13) rather than fitted on the other directions.
+- The twitch rule (#5) is a per-echo exclusion from the b0 fit, not a voxel exclusion: with B4, no voxel is
+  dropped for twitching. The open question of B4 (twitch voxels out of the tensor fit?) is a new rule, not a
+  fix.
+- Two foreground masks with different rules (#2: 5th percentile, no fill; #4: 60th percentile, filled and
+  dilated), and RPBM uses #2 while the tensor uses #4 (through #12).
+- Saturation is excluded only by DOFS (#9); denoise, `first_readout` (tensor without DOFS) and Bruker data
+  ignore it.
+- 24 % of the tensor mask (12 % of the denoise foreground) has a negative eigenvalue (#15).
+
+Proposed cause labels (one volume per protocol, final status of each voxel, **first cause in chain order**;
+partial exclusions #5, #9, #10 written as count maps, not labels):
+
+| label | cause | from |
+|---|---|---|
+| 0 | valid tensor | |
+| 1 | background (outside the DOFS foreground, or below Otsu) | #4, #12 |
+| 2 | no water value in the b-min direction | #10 → #12 |
+| 3 | no water value in another direction | #10, #11 → #13 (B9) |
+| 4 | negative eigenvalue | #15 |
+| 5 | outside the RPBM mask / not monotonic (RPBM volume only) | #17 |
