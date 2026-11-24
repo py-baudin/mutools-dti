@@ -1,10 +1,11 @@
-"""machines file handler (tomio) and DwiSeries <-> handler data.
+﻿"""machines file handler (tomio) and DwiSeries <-> handler data.
 
-On-disk layout (D18, today's layout until parity): one 3d `.mha` per image (NaN written as -1), named by
-the table keys; `metadata.yml` = {image name: row fields}. Links between files are explicit row fields
+On-disk layout (D18): one 3d `.mha` per image (NaN written as -1), named by the table keys; `metadata.yml` =
+{image name: row fields}; per protocol, `<protocol>_invalid.mha`: 4d uint8 cause codes of its images (D24,
+`invalid.Cause`; ITK-SNAP labels in `labels_invalid.txt`). Links between files are explicit row fields
 (D23), file names are never parsed:
     protocol: name of the DwiSeries the image belongs to
-    satmask:  name of the image's saturation-mask volume (only for images with saturated voxels)
+    satmask:  (old outputs only) name of the image's saturation-mask volume, read as code `saturated`
 Protocol params are stored in every row; on load they are the fields constant over a protocol's rows.
 """
 
@@ -17,6 +18,7 @@ import tomio
 import yaml
 
 from .. import catalog
+from .. import invalid as iv
 from ..catalog import NanoDB
 from ..series import DwiSeries
 
@@ -46,7 +48,7 @@ def load_volume(file):
 def save_volume(file, vol):
     vol = tomio.asvolume(vol)
     if np.issubdtype(vol.dtype, np.inexact) and not np.all(np.isfinite(vol)):
-        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and ±inf) as -1
+        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and Â±inf) as -1
         vol = tomio.Volume(np.where(np.isfinite(vol), vol, np.nan), **vol.header)
     tomio.write_volume(file, vol, nan_as=NAN_AS)
 
@@ -109,11 +111,15 @@ def save_image(file, image):
 # DwiSeries <-> handler data
 
 
-def series_to_data(series_list, volumes=None, *, images=True, satmask=True, metadata="metadata"):
+def invalid_name(protocol):
+    """name of the cause-code volume of a protocol (derived name, D23)"""
+    return f"{protocol}_invalid"
+
+
+def series_to_data(series_list, volumes=None, *, images=True, metadata="metadata"):
     """handler data for a list of DwiSeries (+ other volumes, e.g. maps)
 
-    images: write the images (False: table rows only, e.g. outputs storing derived maps)
-    satmask: write the saturation masks (rows with a `satmask` field, masks with saturated voxels)
+    images: write the images and their cause codes (False: table rows only, e.g. outputs storing derived maps)
     """
     vols = {}
     rows = {}
@@ -121,18 +127,20 @@ def series_to_data(series_list, volumes=None, *, images=True, satmask=True, meta
         for i, (name, row) in enumerate(series.table.items()):
             if name in rows:
                 raise ValueError(f"Duplicate image name: {name}")
+            row = {k: v for k, v in row.items() if k != "satmask"}  # old link field (codes replace it)
             rows[name] = {**series.params, **row, "protocol": series.name}
             if images:
                 vols[name] = series.signal[..., i]
-            if images and satmask and series.satmask is not None and row.get("satmask"):
-                mask = series.satmask[..., i]
-                if mask.any():
-                    vols[row["satmask"]] = mask
+        if images:
+            vols[invalid_name(series.name)] = series.invalid
     for name, vol in (volumes or {}).items():
         if name in vols:
             raise ValueError(f"Volume name already used by a series: {name}")
         vols[name] = vol
-    return {"volumes": vols, "info": {metadata: rows}}
+    data = {"volumes": vols, "info": {metadata: rows}}
+    if images and series_list:
+        data["labels"] = {"labels_invalid": iv.labels()}
+    return data
 
 
 def data_to_series(data, *, metadata="metadata"):
@@ -154,25 +162,30 @@ def data_to_series(data, *, metadata="metadata"):
         images = [volumes[name] for name in names]
         signal = tomio.Volume(np.stack(images, axis=-1), **images[0].header)
         table = NanoDB((name, {k: v for k, v in rows[name].items() if k != "protocol"}) for name in names)
-        satmask = load_satmask(table, volumes, signal.shape)
+        invalid = load_invalid(protocol, table, volumes, signal.shape)
         params = constant_fields(table.values())
-        series_list.append(DwiSeries(protocol, signal, table, params=params, satmask=satmask))
-        used |= set(names) | {row["satmask"] for row in table.values() if row.get("satmask")}
+        series_list.append(DwiSeries(protocol, signal, table, params=params, invalid=invalid))
+        used |= set(names) | {invalid_name(protocol)}
+        used |= {row["satmask"] for row in table.values() if row.get("satmask")}
 
     others = {name: volumes[name] for name in volumes if name not in used}
     return series_list, others
 
 
-def load_satmask(table, volumes, shape):
-    """4d bool satmask from the rows' `satmask` fields; None if no mask volume is found"""
+def load_invalid(protocol, table, volumes, shape):
+    """4d cause codes of a protocol: `<protocol>_invalid`, else (old outputs) the saturation masks named by the
+    rows' `satmask` fields (code `saturated`); None if neither is found"""
+    name = invalid_name(protocol)
+    if name in volumes:
+        return np.asarray(volumes[name]).astype(iv.DTYPE)
     names = [row.get("satmask") for row in table.values()]
-    if not any(name in volumes for name in names if name):
+    if not any(n in volumes for n in names if n):
         return None
-    satmask = np.zeros(shape, dtype=bool)
-    for i, name in enumerate(names):
-        if name and name in volumes:
-            satmask[..., i] = np.asarray(volumes[name]) > 0
-    return satmask
+    codes = iv.empty(shape)
+    for i, n in enumerate(names):
+        if n and n in volumes:
+            iv.flag(codes[..., i], np.asarray(volumes[n]) > 0, iv.Cause.SATURATED)
+    return codes
 
 
 def constant_fields(rows):

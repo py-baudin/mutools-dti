@@ -176,6 +176,17 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
   invalid image (B9), NaN metrics elsewhere, Otsu and negative eigenvalue → codes; 3D `<protocol>_invalid`.
   S6 RPBM: tensor invalid volumes replace its mask and `isfinite` test. S7 D14: NaN no longer written as -1.
 
+- **S1 (2026-11-24)**: `invalid.py` (`Cause` codes 1–12 in chain order, `flag` keeps the first cause,
+  `first_cause`, `valid`, `counts`, ITK-SNAP `labels`); `DwiSeries.invalid` (uint8, default all valid) replaces
+  `satmask`, `DwiSeries.flag(mask, cause, images)`, `valid()`; the AIM reader flags `saturated`; handlers write
+  `<protocol>_invalid.mha` (4D, one channel per image) and `labels_invalid.txt` with every series output
+  (`dwi`, `dti_denoised`), no more per-image `saturation_mask_*` files nor `satmask` row fields; old outputs
+  (masks named by `satmask` fields) are read as code `saturated`; `dti-dofs` falls back on the `dwi` masks
+  for an old `dti_denoised`. DOFS pair exclusion: any code of the pair's readouts (only `saturated` exists at
+  S1). `p8\6-S1` vs `p8\5-B5`: all volumes identical, `metadata.yml` differs by the dropped `satmask` field;
+  medians unchanged. New `dti-parse` (`dwi~s1`): images and rows identical to `dwi~p8`, codes = old masks
+  (4 protocols). Helper `parity\same_snapshots.py A B`.
+
 Draft (before the user choices):
 
 Rule: invalid voxels get a mask in the stage that detects them; every later stage uses it. Applied to the

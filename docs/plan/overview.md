@@ -1,4 +1,4 @@
-# mutools-dti refactor: overview
+﻿# mutools-dti refactor: overview
 
 Date: 2026-11-23. Branch: `refactor` (created from `main` @ `6d3649a`).
 Index and status: [README.md](README.md). Phase details: `phase-<n>.md`.
@@ -6,16 +6,16 @@ Index and status: [README.md](README.md). Phase details: `phase-<n>.md`.
 ## 0. Goals and scope
 
 1. Rewrite the package in readable, generic code: no hard-coded series names, mixing times or file names in
-   the processing stages. The data model may change (§3).
-2. Unit tests on the crucial functions only, **on dummy (synthetic) data only** (§6). Parity tests and scripts
-   stay **outside the repo** (§4).
+   the processing stages. The data model may change (Â§3).
+2. Unit tests on the crucial functions only, **on dummy (synthetic) data only** (Â§6). Parity tests and scripts
+   stay **outside the repo** (Â§4).
 3. Remove the dependency on `mutools`. **Exception (temporary):** `mutools.fatwater.fwqpbo` (compiled QPBO
    library) stays, imported from a single adapter module, until parity is verified; it is then replaced by a
    new method written from scratch (Phase 10b).
 4. I/O, interpolation and registration with `tomio` (>= 0.2) and `dicomstack` (>= 2.0). Bugs or missing
    features found in tomio/dicomstack are fixed in those repos (with a test there), not worked around here.
 5. The `machines` API stays (toolbox, programs, targets, handlers, CLI `mutools-dti`).
-6. Each optional block can be switched on/off: **denoising, registration, DOFS** (§3.3).
+6. Each optional block can be switched on/off: **denoising, registration, DOFS** (Â§3.3).
 7. Parity with the current version on `aim.pat001.v1_bl.20200220`, **registration excluded**.
 8. Then run on `20261118_090141_test_mrf_vivo2_1_1` (mouse, subset of scans, no DOFS).
 
@@ -26,17 +26,17 @@ Out of scope until parity: performance work, new methods, renaming the package.
 ### Code
 ~2.3k lines. Stages are `machines` programs in `toolbox/dti.py` (893 lines):
 
-| program | machine | input target(s) → output | mutools used |
+| program | machine | input target(s) â†’ output | mutools used |
 |---|---|---|---|
-| dti-parse | `dicom_loader`, `dicom_filter`, `dti_parse` | DICOM → `dwi` | toolbox.common.dicom, io.Volume |
-| dti-denoise | `dti_denoise` | `dwi` → `dti_denoised` | noise.lpca, utils.imageutils |
-| dti-register | `dti_register` | `dti_denoised`, `dwi` → `dti_registered` | registration.elastix, utils.arrayutils/imageutils |
-| dti-regmaskSNR | `dti_regmaskSNR` | `dti_denoised`, `dwi`, `dti_registered` → `dti_snr_masked` | registration.elastix, io |
-| dti-dofs | `dti_dofs` | `dti_registered` → `dti_dofs` | fatwater.fwqpbo/dualecho/fatmodel/utils |
-| dti-roi | `RoiDTI` | `dti_denoised` → `roi_dti` | io.roilabels, toolbox.common.labels |
-| dti-tensor | `dti_tensorcalc` | `dti_dofs` → `dti_fit` | io.Volume |
-| dti-rpbm | `dti_rpbm` | `dti_fit`, `dti_denoised` → `dti_rpbm` | io.Volume |
-| simple-ivim | `ivim` | stack → `ivim` | **broken**: imports `mutools_dti.ivim`, which does not exist |
+| dti-parse | `dicom_loader`, `dicom_filter`, `dti_parse` | DICOM â†’ `dwi` | toolbox.common.dicom, io.Volume |
+| dti-denoise | `dti_denoise` | `dwi` â†’ `dti_denoised` | noise.lpca, utils.imageutils |
+| dti-register | `dti_register` | `dti_denoised`, `dwi` â†’ `dti_registered` | registration.elastix, utils.arrayutils/imageutils |
+| dti-regmaskSNR | `dti_regmaskSNR` | `dti_denoised`, `dwi`, `dti_registered` â†’ `dti_snr_masked` | registration.elastix, io |
+| dti-dofs | `dti_dofs` | `dti_registered` â†’ `dti_dofs` | fatwater.fwqpbo/dualecho/fatmodel/utils |
+| dti-roi | `RoiDTI` | `dti_denoised` â†’ `roi_dti` | io.roilabels, toolbox.common.labels |
+| dti-tensor | `dti_tensorcalc` | `dti_dofs` â†’ `dti_fit` | io.Volume |
+| dti-rpbm | `dti_rpbm` | `dti_fit`, `dti_denoised` â†’ `dti_rpbm` | io.Volume |
+| simple-ivim | `ivim` | stack â†’ `ivim` | **broken**: imports `mutools_dti.ivim`, which does not exist |
 
 Input targets are hard-wired: DOFS always reads `dti_registered`, the tensor fit always reads `dti_dofs`, so
 no block can be skipped.
@@ -60,23 +60,23 @@ Unused (to delete, D4/D5): `b0corr.py`, `snrcalc.py`, `utils.quantize_matrices`,
 Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\` (`DATA_ROOT` below).
 
 - `data\aim.pat001.v1_bl.20200220`: 3056 Siemens DICOM files. STE EPI DTI (`aim_ep2d_diff_TM*`),
-  4 mixing times (100–400 ms) × 6 readouts (echoes) × 7 directions (1 b≈27 + 6 b≈400), magnitude + phase
-  series, matrix 96×96×9, 2×2×9 mm.
+  4 mixing times (100â€“400 ms) Ã— 6 readouts (echoes) Ã— 7 directions (1 bâ‰ˆ27 + 6 bâ‰ˆ400), magnitude + phase
+  series, matrix 96Ã—96Ã—9, 2Ã—2Ã—9 mm.
 - `work\aim.pat001.v1_bl.20200220`: May 2025 outputs (`dwi`, `dti_denoised`, `dti_registered`, `dti_dofs`,
   `dti_fit`, `roi_dti`; `~ndixon` = unfinished fwqpbo replacement attempt, not used). **Read-only.** Not the
-  parity reference (§4); its `dti_registered` is the registration input for the DOFS baseline.
+  parity reference (Â§4); its `dti_registered` is the registration input for the DOFS baseline.
   `dti_registered/*.mha` and `dti_fit/*_tensor.mha` have spacing (1, 1, 1): geometry lost (bug B1).
 - `data\20261118_090141_test_mrf_vivo2_1_1`: mouse, Bruker ParaVision raw study. The user exports the needed
-  subset to DICOM; a Bruker reader in tomio may be written instead — both deferred to Phase 9. Protocol of
-  the DTI scans (`Bruker:DtiEpi`, 96×96×5, 0.167 mm in-plane, single echo, magnitude only → no DOFS):
+  subset to DICOM; a Bruker reader in tomio may be written instead â€” both deferred to Phase 9. Protocol of
+  the DTI scans (`Bruker:DtiEpi`, 96Ã—96Ã—5, 0.167 mm in-plane, single echo, magnitude only â†’ no DOFS):
 
-  | scan | mode | δ / Δ (ms) | slice (mm) | images | b-values |
+  | scan | mode | Î´ / Î” (ms) | slice (mm) | images | b-values |
   |---|---|---|---|---|---|
-  | 20 | SE | 5 / 10.5 | 2 | 14 | 2 × b0 + 6 dirs × (500, 1000) |
+  | 20 | SE | 5 / 10.5 | 2 | 14 | 2 Ã— b0 + 6 dirs Ã— (500, 1000) |
   | 21 | SE | 5 / 10.5 | 1 | 14 | same |
   | 22 | STE | 3 / 150 | 1 | 14 | same (effective b up to 1339) |
   | 23 | STE | 3 / 40 | 1 | 14 | same |
-  | 24–27 | STE | 3 / 40 | 1 | 3 | b≈0 only, varying spoiler |
+  | 24â€“27 | STE | 3 / 40 | 1 | 3 | bâ‰ˆ0 only, varying spoiler |
 
 ## 2. Findings
 
@@ -91,7 +91,7 @@ Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\`
   idir01 volumes of the first mixing time also enter the per-direction DOFS with NaNs.
 - **B5. `invalid_voxels` holds the valid voxels** (`fillvolume(~invalid, mask)`).
 - **B6. `np.percentile(_wmaps, 99, axis=0)` over 3 pairs** is ~the max and is NaN wherever one pair is NaN
-  → NaN weights fed to `np.ma.average`. Check intent (Fuehres et al. 2023).
+  â†’ NaN weights fed to `np.ma.average`. Check intent (Fuehres et al. 2023).
 - **B7. RPBM not reproducible**: random dictionary and noise without a seed. Add a `seed` parameter.
 - **B8. Tensor fit: one global CG over all voxels** (cost averaged over voxels, global `tol`): the result in one
   voxel depends on the others and on the mask. Kept for parity (phase 5); **fixed 2026-11-23 (phase 9)**:
@@ -100,16 +100,16 @@ Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\`
 ### P2: genericity / readability
 - Hard-coded acquisition constants: `ECHO_TIMES`, `FIELD_STRENGTH = 2.89`, `DOFS_PAIRS`, bandwidth 1680,
   reference volume `dwi_ste_tm100_ro01_idir01`, `mixtime == 100`, `'tm100_ro01_mSNR_b0'`, `difftimes`
-  default `[116.3, ...]` → protocol parameters with these defaults, read from DICOM when available
+  default `[116.3, ...]` â†’ protocol parameters with these defaults, read from DICOM when available
   (`MagneticFieldStrength`, `EchoTime`, `PixelBandwidth`).
-- Selection by name parsing → selection on the acquisition table (§3.1).
-- Hard-wired input targets → switches (§3.3).
-- `dti.py` mixes machines plumbing and numerics → stages are plain functions, machines wrappers are thin.
-- `dti_rpbm`: 16 output arrays allocated/reshaped by hand → dict of arrays.
+- Selection by name parsing â†’ selection on the acquisition table (Â§3.1).
+- Hard-wired input targets â†’ switches (Â§3.3).
+- `dti.py` mixes machines plumbing and numerics â†’ stages are plain functions, machines wrappers are thin.
+- `dti_rpbm`: 16 output arrays allocated/reshaped by hand â†’ dict of arrays.
 
 ### P3: cleanups when touching files
 - Duplicate lines (`spacing = ...` twice in `dofs.dofs`), no-op `assert ndir, 6 == bmat.shape`,
-  `options={'disp': True}` prints; `print` → `logging` in library code.
+  `options={'disp': True}` prints; `print` â†’ `logging` in library code.
 
 ### Upstream issues (fix in tomio / dicomstack)
 - **T1. tomio**: `read_volume(file, nan_as=-1)` raises `ValueError: cannot convert float NaN to integer` on
@@ -123,10 +123,10 @@ Root: `C:\Users\py.baudin\Documents\Projets\projects-2025\2025_diffusion\tests\`
 ### Generalizations not recommended
 - No plugin/registry system for readers or fitting methods: two readers and one tensor method do not justify
   it. A plain `if/elif` on the data source is enough.
-- No pipeline engine or stage class hierarchy: `machines` is the pipeline engine; `pipeline.run` (§3.3) is a
+- No pipeline engine or stage class hierarchy: `machines` is the pipeline engine; `pipeline.run` (Â§3.3) is a
   plain function with `if` blocks.
 - One data class (`DwiSeries`), not a family of them; maps stay `dict[str, Volume]`.
-- No numba/JAX: no stage is a bottleneck worth it (§8).
+- No numba/JAX: no stage is a bottleneck worth it (Â§8).
 
 ## 3. Design
 
@@ -140,7 +140,7 @@ a DICOM series for the mouse data):
 | `signal` | `tomio.Volume` (x, y, z, n): the n images stacked on the last axis (complex for AIM) |
 | `table` | `NanoDB` (`image name -> fields`, insertion order = order along axis 3 of `signal`): `bvalue`, `bvec`, `bmatrix` (row format `[xx, yy, zz, xy, xz, yz]`), `readout`, `idir`, `saturated` (count), plus source info (`SequenceName`, `SeriesNumber`...) |
 | `params` | protocol-level values: `type` (`SE`/`STE`), `mixtime`, `difftime`, `echo_times`, `field_strength`, `bandwidth`, `pe_direction` |
-| `satmask` | optional bool `Volume` (x, y, z, n) |
+| `invalid` | uint8 `Volume` (x, y, z, n), cause code per image voxel (`invalid.Cause`, 0 = valid; D24, phase 8 S1; was `satmask`, bool) |
 
 Methods (few, plain): `select(*queries) -> DwiSeries` (NanoDB query on `table`, then the matching images
 of `signal`), `groupby(field)`, `bmin()` (index of the b-min image), `with_signal(new_signal)`,
@@ -148,8 +148,8 @@ of `signal`), `groupby(field)`, `bmin()` (index of the b-min image), `with_signa
 
 **NanoDB is kept (D21)** as the table implementation: dependency-free (~80 lines, tested), queries/groupby
 are what the stages need (b-min, by readout/direction/type), and `name -> fields` is exactly today's
-`metadata.yml`, so the handler maps series ↔ files without conversion. Change: guarantee that filtering keeps
-insertion order (row i ↔ image i). Grouping *across* protocols (e.g. by mixing time) is a plain `sorted()`
+`metadata.yml`, so the handler maps series â†” files without conversion. Change: guarantee that filtering keeps
+insertion order (row i â†” image i). Grouping *across* protocols (e.g. by mixing time) is a plain `sorted()`
 on the list of `DwiSeries`, not NanoDB.
 
 Stage outputs: `DwiSeries` for image-to-image stages (denoise, register, DOFS water maps), `dict[str, Volume]`
@@ -165,12 +165,12 @@ Common metadata (every reader fills it; stages use only these):
 | field | AIM (Siemens) | mouse (DICOM export or tomio Bruker reader, to confirm) |
 |---|---|---|
 | `type` | `"STE"` | parameter per series |
-| `mixtime` / `difftime` | from description / parameter | parameter (Δ = 10.5, 40, 150 ms) |
+| `mixtime` / `difftime` | from description / parameter | parameter (Î” = 10.5, 40, 150 ms) |
 | `readout` | from sequence name | 1 |
 | `echo_times` | parameter (`ECHO_TIMES`) | `EchoTime` |
 | `idir` | as now (b-min = 1) | order of (b-value, direction) |
 | `bvalue`, `bvec` | from `[Bmatrix]` (`inv_bmatrix`) | `DiffusionBValue`, `DiffusionGradientOrientation` |
-| `bmatrix` | rearranged Siemens `[Bmatrix]` | `DiffusionBMatrix` if present, else b·g·gᵀ (check cross terms) |
+| `bmatrix` | rearranged Siemens `[Bmatrix]` | `DiffusionBMatrix` if present, else bÂ·gÂ·gáµ€ (check cross terms) |
 
 ### 3.2 Layout
 ```
@@ -192,7 +192,7 @@ src/mutools_dti/
     rpbm.py           # dictionary, matching, process, fit_rpbm
     registration.py   # tomio.elastix wrappers (Phase 10)
     plot.py           # volumes_overview, checkerboard, plot_profiles
-    pipeline.py       # stage functions + run() with switches (§3.3)
+    pipeline.py       # stage functions + run() with switches (Â§3.3)
     toolbox/
         handlers.py   # default_handler (machines.MultiHandler + tomio), DwiSeries <-> files
         labels.py     # label files shipped with the package
@@ -225,7 +225,7 @@ target `dwi`, renamed `dti_parsed` after parity (Phase 8).
 
 **Reference = fresh baseline from the current code** (`main` @ `6d3649a` + current mutools, env `mutools`),
 generated in Phase 0 into `DATA_ROOT\baseline\`. `work/` is read-only and not the target: it matches the
-baseline for `dwi`/`dti_denoised` but differs in a few hundred DOFS voxels (§8).
+baseline for `dwi`/`dti_denoised` but differs in a few hundred DOFS voxels (Â§8).
 
 - **Stage-wise**: each new stage is fed the baseline output of the previous stage; its output is compared to
   the baseline output of the same stage. Registration is bypassed by feeding the DOFS stage the `work/`
@@ -244,28 +244,28 @@ baseline for `dwi`/`dti_denoised` but differs in a few hundred DOFS voxels (§8)
   |---|---|
   | `dwi` | identical file list; `allclose(rtol=1e-9)`; metadata equal (floats 1e-12) |
   | `dti_denoised` | `allclose(rtol=1e-9)` (measured old-vs-old: 5e-13) |
-  | `dti_dofs` | `allclose(rtol=1e-9)`, identical NaN masks (old code deterministic, §8) |
-  | `dti_fit` | FA, MD, e1–3, RD: 99th pct rel diff < 1e-4 inside mask (global CG, B8) |
+  | `dti_dofs` | `allclose(rtol=1e-9)`, identical NaN masks (old code deterministic, Â§8) |
+  | `dti_fit` | FA, MD, e1â€“3, RD: 99th pct rel diff < 1e-4 inside mask (global CG, B8) |
   | `dti_rpbm` | seed 0 in both versions (D6): `allclose(rtol=1e-6)` |
 
 ## 5. Phases
 
 One file per phase:
 
-- [Phase 0 — Setup and baseline](phase-0.md)
-- [Phase 1 — Skeleton and foundations](phase-1.md)
-- [Phase 2 — Parse (Siemens AIM DICOM)](phase-2.md)
-- [Phase 3 — Denoise](phase-3.md)
-- [Phase 4 — DOFS](phase-4.md)
-- [Phase 5 — Tensor fit](phase-5.md)
-- [Phase 6 — RPBM and ROI](phase-6.md)
-- [Phase 7 — Switches and end-to-end parity without registration](phase-7.md)
-- [Phase 8 — Post-parity fixes](phase-8.md)
-- [Phase 9 — Dataset 2 (mouse)](phase-9.md)
-- [Phase 10 — Registration with tomio](phase-10.md)
-- [Phase 10a — Rationalization and improvements (user, 2026-11-23; no radically new methods)](phase-10a.md)
-- [Phase 10b — Replace fwqpbo](phase-10b.md)
-- [Phase 11 — Cleanup and release](phase-11.md)
+- [Phase 0 â€” Setup and baseline](phase-0.md)
+- [Phase 1 â€” Skeleton and foundations](phase-1.md)
+- [Phase 2 â€” Parse (Siemens AIM DICOM)](phase-2.md)
+- [Phase 3 â€” Denoise](phase-3.md)
+- [Phase 4 â€” DOFS](phase-4.md)
+- [Phase 5 â€” Tensor fit](phase-5.md)
+- [Phase 6 â€” RPBM and ROI](phase-6.md)
+- [Phase 7 â€” Switches and end-to-end parity without registration](phase-7.md)
+- [Phase 8 â€” Post-parity fixes](phase-8.md)
+- [Phase 9 â€” Dataset 2 (mouse)](phase-9.md)
+- [Phase 10 â€” Registration with tomio](phase-10.md)
+- [Phase 10a â€” Rationalization and improvements (user, 2026-11-23; no radically new methods)](phase-10a.md)
+- [Phase 10b â€” Replace fwqpbo](phase-10b.md)
+- [Phase 11 â€” Cleanup and release](phase-11.md)
 
 ## 6. Unit tests (crucial functions only, dummy data only)
 
@@ -273,10 +273,10 @@ One file per phase:
 |---|---|
 | catalog | NanoDB filter/groupby/unique/first/single, order preserved by filters; Formatter |
 | series | select/groupby/bmin; to_dict/from_dict round trip |
-| toolbox.handlers | DwiSeries ↔ files round trip (complex + NaN as -1, bool mask, yml, labels) |
-| bmatrix | `inv_bmatrix` round trip; Siemens ↔ row order; (b, g) → b-matrix |
+| toolbox.handlers | DwiSeries â†” files round trip (complex + NaN as -1, bool mask, yml, labels) |
+| bmatrix | `inv_bmatrix` round trip; Siemens â†” row order; (b, g) â†’ b-matrix |
 | readers | Phase 9 reader on a dummy series (AIM reader is covered by parity, no dummy AIM DICOM) |
-| denoise | σ recovered (Gaussian, Rician); LPCA reduces the error on a phantom |
+| denoise | Ïƒ recovered (Gaussian, Rician); LPCA reduces the error on a phantom |
 | fatwater | `dual_echo` W/F on synthetic signals; `make_ffmap`; `average_pairs` with NaN/saturation |
 | tensor | noise-free tensor recovered; FA/MD/RD on known tensors; invalid voxels |
 | rpbm | `rpbm_calc_dt` limits; dictionary match on a noise-free curve |
@@ -295,7 +295,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D5 | `simple-ivim` | not ported (D22) |
 | D6 | RPBM parity | old code run with `np.random.seed(0)`; new code `seed=0` |
 | D7 | output names for dataset 1 | identical to the old ones until D18 is decided |
-| D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (§3.3): machines variable input `@ma.input("input", [targets...], default=<today's input>, handler=...)` (checked in Phase 1); the output target does not record the choice: use `--branch` (or `-o`) for a non-default input |
+| D8 | skipping blocks | switches in `pipeline.run` / `dti-process`; `--input` on step programs (Â§3.3): machines variable input `@ma.input("input", [targets...], default=<today's input>, handler=...)` (checked in Phase 1); the output target does not record the choice: use `--branch` (or `-o`) for a non-default input |
 | D9 | `invalid_voxels` (holds valid voxels) | kept until Phase 8, then renamed `valid_voxels` |
 | D10 | dataset 2 | subset of scans (2026-11-23: scans 21, 23, 22); input format: tomio Bruker module (user, 2026-11-23) |
 | D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker`; 2026-11-23 (user): dataset 2 read from ParaVision files only (tomio Bruker module), scan selector `--scans`/`--match`; the DICOM export has no diffusion tags (phase 9) |
@@ -304,12 +304,12 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D14 | NaN on disk | `nan_as=-1` until parity; then (user, 2026-11-23) NaN no longer coded as -1: invalid voxels in a separate mask file (Phase 8, with D18) |
 | D15 | tomio version | `tomio>=0.2` from the repo; Phase 10 may need branch `elastix-next` |
 | D16 | logging | `logging` in library code, `print` only in toolbox wrappers |
-| D17 | data model | `DwiSeries` per protocol (§3.1) |
+| D17 | data model | `DwiSeries` per protocol (Â§3.1) |
 | D18 | on-disk format | today's per-image layout until parity; 4D per protocol decided in Phase 8 |
 | D19 | parity scripts and baseline | outside the repo: `DATA_ROOT\parity\`, `DATA_ROOT\baseline\` |
 | D20 | `register` default | `False` until Phase 10, then `True` |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |
-| D23 | names (user remark, 2026-11-23: name parsing will differ for Bruker data) | image names are opaque keys chosen by the reader (only the AIM reader knows `dwi_ste_tm..._ro.._idir..`); stages select on table fields only; links between files are explicit row fields in `metadata.yml`: `protocol` (rows → `DwiSeries`) and `satmask` (name of the saturation-mask file); derived names = protocol name + suffix built from fields. Legacy row fields kept unchanged until Phase 8 (incl. `bmatrix` in raw Siemens order); parity allows the two new keys |
+| D23 | names (user remark, 2026-11-23: name parsing will differ for Bruker data) | image names are opaque keys chosen by the reader (only the AIM reader knows `dwi_ste_tm..._ro.._idir..`); stages select on table fields only; links between files are explicit row fields in `metadata.yml`: `protocol` (rows â†’ `DwiSeries`) and `satmask` (name of the saturation-mask file); derived names = protocol name + suffix built from fields. Legacy row fields kept unchanged until Phase 8 (incl. `bmatrix` in raw Siemens order); parity allows the two new keys |
 | D24 | invalid voxels (user, 2026-11-24) | general rule: invalid voxels get a mask as soon as they are known (the stage that detects them), and every later stage uses that mask so they do not corrupt its results (no sentinel values such as 0 or NaN standing for "missing") |
 | D22 | rewrite method (user, 2026-11-23) | new `src/mutools_dti` written from scratch; old package moved to `legacy/mutools_dti` (read-only reference, outside `src/`: not importable, not tested, not packaged), deleted in Phase 11 |
 
@@ -322,9 +322,9 @@ Pre-plan measurement (2026-11-23, env `mutools`, old code on `main`, Windows lap
 | dti-parse (3056 DICOM) | 1 min 18 s | 181/181 volumes identical; metadata.yml floats differ at 1e-16 |
 | dti-denoise | 4 min 25 s | max rel diff 5e-13 (float noise) |
 | dti-dofs (from `work/` `dti_registered`) | 1 min 55 s | 99th pct rel diff ~1e-14, a few hundred voxels differ strongly (r2star: 91 NaN mismatches, B0map max abs diff 2.5) |
-| dti-tensor | 31 s | 99th pct rel diff ~1e-12; 38–44 NaN mismatches per map (follow DOFS) |
+| dti-tensor | 31 s | 99th pct rel diff ~1e-12; 38â€“44 NaN mismatches per map (follow DOFS) |
 
-- The old `dti-dofs` is **deterministic** (run twice: 400/400 files bit-identical) → strict DOFS tolerances.
+- The old `dti-dofs` is **deterministic** (run twice: 400/400 files bit-identical) â†’ strict DOFS tolerances.
 - The differences from May 2025 do not come from mutools `fatwater` (same differences with `fatwater` from the
   2025-05-26 snapshot `93d08fa`). Not investigated further: `work/` is not the reference.
 - Denoise is the slowest stage; no performance work before parity, except the vectorized LPCA patch stage
@@ -334,10 +334,10 @@ Pre-plan measurement (2026-11-23, env `mutools`, old code on `main`, Windows lap
 
 Answered (2026-11-23): data stays in place; baseline in `DATA_ROOT\baseline\`; `~ndixon` not reused (fwqpbo
 replacement starts anew); dataset 2 = mouse, subset, input format at Phase 9; unused code removed; reference
-= fresh baseline of the current code; env `mutools-dti` OK; defaults D1–D16 OK; parity tests outside the
+= fresh baseline of the current code; env `mutools-dti` OK; defaults D1â€“D16 OK; parity tests outside the
 repo; data model `DwiSeries` (D17), on-disk layout (D18), parity folder (D19), register default (D20),
 NanoDB kept (D21).
 
 Open (asked when the phase starts):
-- Phase 9: scan subset, input format, SE/STE type and Δ if not in the files.
+- Phase 9: scan subset, input format, SE/STE type and Î” if not in the files.
 - Phase 10b: method for the fwqpbo replacement.

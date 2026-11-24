@@ -1,9 +1,10 @@
-"""machines programs (thin wrappers: numerics in the library modules)."""
+﻿"""machines programs (thin wrappers: numerics in the library modules)."""
 
 import machines as ma
+import tomio
 
 from .dicom import dicom_filter, dicom_loader
-from .handlers import data_rows, data_to_series, default_handler, load_satmask, series_to_data
+from .handlers import data_rows, data_to_series, default_handler, invalid_name, load_invalid, series_to_data
 
 # dicom filter for dwi
 dicom_filter_dwi = ma.machine(dicom_filter, output="stack_dwi")
@@ -64,8 +65,7 @@ def dti_denoise(data, coeff):
 
     series_list, _ = data_to_series(data)
     denoised, maps, images = pipeline.denoise(series_list, coeff=coeff)
-    # saturation masks stay in `dwi` (as the old layout)
-    out = series_to_data(denoised, maps, satmask=False)
+    out = series_to_data(denoised, maps)
     out["images"] = images
     return out
 
@@ -81,9 +81,11 @@ def dti_dofs(input, parsed, method):
 
     series_list, _ = data_to_series(input)
     for series in series_list:
-        if series.satmask is None:
-            # e.g. `dti_denoised`: the saturation masks stay in `dwi`
-            series.satmask = load_satmask(series.table, parsed["volumes"], series.signal.shape)
+        if invalid_name(series.name) not in input["volumes"]:
+            # old `dti_denoised` outputs: the saturation masks are in `dwi`
+            codes = load_invalid(series.name, series.table, parsed["volumes"], series.signal.shape)
+            if codes is not None:
+                series.invalid = tomio.Volume(codes, **series.signal.header)
     _, maps = pipeline.dofs(series_list, method=method)
     # old layout: table rows of the input (STE images), derived maps only
     stes = [s.select(s.table.type == "STE") for s in series_list]

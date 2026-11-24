@@ -41,6 +41,10 @@ the rewrite reaches parity.
 - Tensor fit (`tensor.tensor_calc`): independent per-voxel Levenberg-Marquardt, vectorized, instead of one
   conjugate-gradient minimization over all voxels (B8): the old fit did not converge on low-signal data
   (mouse, ParaVision); dataset 1 `dti_fit` unchanged to 1e-11.
+- Invalid voxels (rule D24: flagged by the stage that detects them, excluded by every later stage):
+  `invalid.py` cause codes; `DwiSeries.invalid` (uint8 per image voxel) replaces `satmask`; outputs with
+  images write `<protocol>_invalid.mha` (4D) and `labels_invalid.txt` instead of the per-image
+  `saturation_mask_*` files and the `satmask` row fields (old outputs still read).
 - `dti_fit/<protocol>_invalid_voxels` renamed `<protocol>_valid_voxels` (it holds the valid voxels: B5, D9).
 
 ### Fixed

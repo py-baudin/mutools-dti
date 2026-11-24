@@ -1,7 +1,8 @@
-"""Siemens AIM STE DWI (DICOM, dicomstack 2): magnitude x phase series, saturation masks.
+﻿"""Siemens AIM STE DWI (DICOM, dicomstack 2): magnitude x phase series, saturation masks.
 
 One DwiSeries per mixing time (series description `aim_ep2d_diff_TM<mixtime>`), images
-`dwi_ste_tm<mixtime>_ro<readout>_idir<idir>`, rows sorted by (readout, idir).
+`dwi_ste_tm<mixtime>_ro<readout>_idir<idir>`, rows sorted by (readout, idir). Saturated voxels: cause code
+`saturated` in `DwiSeries.invalid`.
 """
 
 import logging
@@ -12,6 +13,7 @@ import tomio
 from dicomstack import DICOM
 
 from .. import bmatrix as bm
+from .. import invalid as iv
 from ..catalog import Formatter
 from ..series import DwiSeries
 
@@ -20,7 +22,6 @@ LOGGER = logging.getLogger(__name__)
 PREFIX = "aim_ep2d_diff_TM"
 PROTOCOL_NAME = Formatter("dwi_ste_tm{mixtime}")
 IMAGE_NAME = Formatter("dwi_ste_tm{mixtime}_ro{readout:02d}_idir{idir:02d}")
-SATMASK_NAME = Formatter("saturation_mask_tm{mixtime}_ro{readout:02d}_idir{idir:02d}")
 SATURATION = 4094.5  # magnitude values above: saturated (12-bit data)
 PHASE_RANGE = 4096.0  # rescaled phase values in [-4096, 4096] <-> [-pi, pi]
 
@@ -78,8 +79,6 @@ def read_protocol(stack, descr, mixtime):
             "dicom saturated voxels": int(satmask.sum()),
             "DICOM": {"SeriesDescription": descr, "SeriesNumber": list(series_numbers), "SequenceName": seq},
         }
-        if satmask.any():
-            row["satmask"] = SATMASK_NAME(mixtime=mixtime, readout=readout, idir=idir)
         name = IMAGE_NAME(mixtime=mixtime, readout=readout, idir=idir)
         images.append(((readout, idir), name, row, volume, satmask))
 
@@ -87,7 +86,8 @@ def read_protocol(stack, descr, mixtime):
     first = images[0][3]
     geometry = dict(spacing=first.spacing, origin=first.origin, transform=first.transform)
     signal = tomio.Volume(np.stack([np.asarray(item[3]) for item in images], axis=-1), **geometry)
-    satmask = np.stack([item[4] for item in images], axis=-1)
     table = {item[1]: item[2] for item in images}
     params = {"type": "STE", "mixtime": mixtime}
-    return DwiSeries(PROTOCOL_NAME(mixtime=mixtime), signal, table, params=params, satmask=satmask)
+    series = DwiSeries(PROTOCOL_NAME(mixtime=mixtime), signal, table, params=params)
+    series.flag(np.stack([item[4] for item in images], axis=-1), iv.Cause.SATURATED)
+    return series

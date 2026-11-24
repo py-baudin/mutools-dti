@@ -1,4 +1,4 @@
-"""Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
+﻿"""Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
 
 import logging
 import sys
@@ -17,7 +17,7 @@ LOGGER = logging.getLogger(__name__)
 def denoise(series_list, coeff=1.3, overviews=True):
     """LPCA denoising, per protocol and readout (b-min image first).
 
-    Returns: denoised series (same tables, satmask kept), maps {name: volume} and overview images
+    Returns: denoised series (same tables, invalid codes kept), maps {name: volume} and overview images
     {name.png: PIL image}; names `<protocol>_ro<readout>_<map>`.
     """
     group_name = Formatter("{protocol}_ro{readout:02d}")
@@ -133,14 +133,14 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
                 maps[prefix + "_fmap"] = volume(fmap, header)
                 maps[prefix + "_ffmap"] = volume(ffmap, header)
 
-            # saturated voxels of the two readouts of each pair
+            # invalid voxels of the two readouts of each pair
             readouts = [row["readout"] for row in group.table.values()]
             satmasks = []
             for pair in pairs:
                 sat = np.zeros(wmaps[0].shape, dtype=bool)
                 for echo in pair:
-                    if series.satmask is not None and echo + 1 in readouts:
-                        sat |= np.asarray(series.satmask[..., positions[readouts.index(echo + 1)]]) > 0
+                    if echo + 1 in readouts:
+                        sat |= np.asarray(series.invalid[..., positions[readouts.index(echo + 1)]]) > 0
                 satmasks.append(sat)
 
             avg = fw.average_pairs(wmaps, satmasks, spacing)
@@ -350,7 +350,7 @@ def run(
     tensor_params=None,
     rpbm_params=None,
 ):
-    """chain the processing stages, with switches for the optional blocks (overview §3.3)
+    """chain the processing stages, with switches for the optional blocks (overview Â§3.3)
 
     series_list: parsed series (target `dwi`)
     dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on

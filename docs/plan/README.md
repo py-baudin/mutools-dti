@@ -83,7 +83,7 @@ commit; the commit message names the step.
 - Masked voxels: audit of every exclusion along the chain (cause, why): done (2026-11-24), table in phase-8.md; found B9; rule D24 (user)
 - B9 unfitted voxels left in the tensor mask (FA 1, MD 0, valid): todo (fixed by S5)
 - Invalid-voxel flow D24 (user, 2026-11-24), steps in phase-8.md:
-  - S1 data model (`invalid.py`, `DwiSeries.invalid`, handlers): todo
+  - S1 data model (`invalid.py`, `DwiSeries.invalid`, handlers): done (2026-11-24), values unchanged
   - S2 parse, S3 denoise: todo
   - S4 DOFS: todo
   - S5 tensor (B9), S6 RPBM: todo
