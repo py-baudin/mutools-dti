@@ -122,7 +122,6 @@ def test_dti_metrics_invalid():
     D = np.concatenate([make_tensors([2e-3, 1e-3, 0.5e-3], 2), make_tensors([2e-3, 1e-3, -0.5e-3], 1)])
     mask = np.array([1, 0, 1])
     maps, valid = tensor.dti_metrics(D, mask)
-    # PARITY (B5): `valid` holds the valid voxels of the mask
     assert valid.tolist() == [True, False, False]
     assert np.isfinite(maps["FA"][0]) and maps["FA"][1] == 0
     for arr in maps.values():
@@ -155,7 +154,7 @@ def test_pipeline_fit_tensor():
 
     out = pipeline.fit_tensor(water, return_lsq=True)
     assert list(out)[0].startswith("p100_")
-    assert {"p100_tensor", "p100_FA", "p100_RD", "p100_invalid_voxels", "p100_MD_lsq"} <= set(out)
+    assert {"p100_tensor", "p100_FA", "p100_RD", "p100_valid_voxels", "p100_MD_lsq"} <= set(out)
     assert out["p100_mask"].tolist() == (S[0] > 0).tolist()
     assert tuple(out["p100_FA"].spacing) == (2, 2, 3)
     assert np.allclose(out["p100_tensor"][1:], D[1:], atol=1e-9)

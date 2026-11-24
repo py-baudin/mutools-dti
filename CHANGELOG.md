@@ -41,6 +41,7 @@ the rewrite reaches parity.
 - Tensor fit (`tensor.tensor_calc`): independent per-voxel Levenberg-Marquardt, vectorized, instead of one
   conjugate-gradient minimization over all voxels (B8): the old fit did not converge on low-signal data
   (mouse, ParaVision); dataset 1 `dti_fit` unchanged to 1e-11.
+- `dti_fit/<protocol>_invalid_voxels` renamed `<protocol>_valid_voxels` (it holds the valid voxels: B5, D9).
 
 ### Fixed
 - `dti_denoised/*_mask` and `dti_dofs/nanmask` volumes are written with the image geometry (were spacing 1,

@@ -239,8 +239,7 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
             maps[title + f"_{name}"] = volume(metrics[name])
         maps[title + "_RD"] = volume(metrics["Drad"])
         maps[title + "_FA"] = volume(metrics["FA"])
-        # PARITY (B5/D9): named `invalid_voxels`, holds the valid voxels
-        maps[title + "_invalid_voxels"] = volume(valid)
+        maps[title + "_valid_voxels"] = volume(valid)
     return maps
 
 

@@ -180,7 +180,7 @@ def dti_metrics(D, mask, clip_values=True, scale_diff=True):
 
     Returns:
         maps {MD, FA, e1, e2, e3, Drad} (0 outside the mask) and `valid`: True for the valid voxels of the
-        mask. PARITY (B5): the old code calls it `invalid` but it holds the valid voxels.
+        mask (written as `<protocol>_valid_voxels`).
     """
     mask = np.asarray(mask) > 0
     l = eigenvalues(np.asarray(D)[mask])

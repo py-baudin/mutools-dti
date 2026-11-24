@@ -93,3 +93,8 @@ in the mask, NaN count). Reference before any fix: `p8\0-ref` (code at `v2.0.dev
 | 4-B4 | tm200 | 0.31404 | 1.3378 | 1.1043 | 308.04 | 0 |
 | 4-B4 | tm300 | 0.33551 | 1.288 | 1.0465 | 284.67 | 0 |
 | 4-B4 | tm400 | 0.343 | 1.2455 | 1.0057 | 266.71 | 0 |
+
+- **B5/D9 (2026-11-24)**: `dti_fit/<protocol>_invalid_voxels` renamed `<protocol>_valid_voxels` (content
+  unchanged: True for the mask voxels with no negative eigenvalue). `parity\sanity_mouse.py` follows.
+  `p8\5-B5` vs `p8\4-B4`: `dti_dofs` 401/401 and `dti_fit` 45/45 identical after the name mapping; medians
+  unchanged.
