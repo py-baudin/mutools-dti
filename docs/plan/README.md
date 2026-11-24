@@ -84,7 +84,7 @@ commit; the commit message names the step.
 - B9 unfitted voxels left in the tensor mask (FA 1, MD 0, valid): todo (fixed by S5)
 - Invalid-voxel flow D24 (user, 2026-11-24), steps in phase-8.md:
   - S1 data model (`invalid.py`, `DwiSeries.invalid`, handlers): done (2026-11-24), values unchanged
-  - S2 parse, S3 denoise: todo
+  - S2 parse, S3 denoise: done (2026-11-24); tensor mask ~ denoise foreground (−14k voxels), FA +0.002 on the common mask
   - S4 DOFS: todo
   - S5 tensor (B9), S6 RPBM: todo
   - S7 D14 NaN no longer -1: todo

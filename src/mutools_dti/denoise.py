@@ -21,23 +21,38 @@ def foreground_mask(*volumes, pc=5):
     return mean_vol > threshold
 
 
-def noise_estimation(volumes, spacing=None, rician=True, filter=True):
+def masked_filter(filt, arr, weights):
+    """`filt` (a linear smoothing filter) of `arr` over the voxels of weight 1 only: filt(arr w) / filt(w)
+
+    Returns the filtered array and filt(w) (0 where no voxel of weight 1 is in reach; the result is 0 there).
+    """
+    norm = filt(weights)
+    out = np.zeros_like(norm)
+    np.divide(filt(arr * weights), norm, out=out, where=norm > 1e-12)
+    return out, norm
+
+
+def noise_estimation(volumes, spacing=None, rician=True, filter=True, exclude=None):
     """local noise variance from a global PCA of a volume series (least-significant components)
 
     spacing: voxel size; the final Gaussian filter has sigma = 5/3 * spacing (in voxels, as the old code)
+    exclude: bool mask of invalid voxels (D24): left out of the PCA and of the local statistics and filter
+        (their values are computed from their valid neighbours)
     Returns: (rician-corrected and) filtered noise variance, raw local variance, SNR
     """
     vols = np.abs(np.asarray(volumes)).astype(float)
     nvol = vols.shape[0]
     shape = vols.shape[1:]
     ndim = len(shape)
+    use = np.ones(shape, bool) if exclude is None else ~np.asarray(exclude, dtype=bool)
+    masked = not use.all()
 
-    # centered observations
+    # centered observations (valid voxels)
     flatvols = vols.reshape(nvol, -1).T
-    flatvols = flatvols - np.mean(flatvols, axis=0)
+    flatvols = flatvols - np.mean(flatvols[use.ravel()], axis=0)
 
     # global PCA; noise field: median component among the low-variance ones
-    d, V = compute_pca(flatvols, center=False)
+    d, V = compute_pca(flatvols[use.ravel()], center=False)
     maxd = 4 * np.median(d)
     i_noise = np.argmin(np.abs(d - np.median(d[d < maxd])))
     noise = np.dot(flatvols, V[:, i_noise]).reshape(shape)
@@ -45,9 +60,20 @@ def noise_estimation(volumes, spacing=None, rician=True, filter=True):
     # local noise variance in 3x3x3 regions (unbiased)
     struct = (3,) * ndim
     struct_size = np.prod(struct)
-    noise_mean = ndimage.uniform_filter(noise, size=struct)
-    noise_var = ndimage.uniform_filter((noise - noise_mean) ** 2, size=struct)
-    noise_var *= struct_size / (struct_size - 1)
+    if not masked:
+        noise_mean = ndimage.uniform_filter(noise, size=struct)
+        noise_var = ndimage.uniform_filter((noise - noise_mean) ** 2, size=struct)
+        noise_var *= struct_size / (struct_size - 1)
+    else:
+
+        def box(arr):
+            return ndimage.uniform_filter(arr, size=struct)
+
+        weights = use.astype(float)
+        noise_mean, frac = masked_filter(box, noise, weights)
+        noise_var, _ = masked_filter(box, (noise - noise_mean) ** 2, weights)
+        count = np.round(frac * struct_size)
+        noise_var *= np.where(count > 1, count / np.maximum(count - 1, 1), 0)
 
     mean_sig = np.mean(vols, axis=0)
     if rician:
@@ -58,7 +84,11 @@ def noise_estimation(volumes, spacing=None, rician=True, filter=True):
 
     if filter:
         spacing = np.ones(ndim) if spacing is None else np.asarray(spacing)[:ndim]
-        sigma2 = ndimage.gaussian_filter(sigma2, sigma=5 / 3 * spacing)
+        sigma = 5 / 3 * spacing
+        if not masked:
+            sigma2 = ndimage.gaussian_filter(sigma2, sigma=sigma)
+        else:
+            sigma2, _ = masked_filter(lambda arr: ndimage.gaussian_filter(arr, sigma=sigma), sigma2, weights)
 
     return sigma2, noise_var, snr
 
@@ -120,12 +150,20 @@ def rician_correction(mean_r, var_r, niter=100, min_snr=1):
     return var, snr
 
 
-def lpca_denoising(volumes, sigma2, patch=4, coeff=2.3, rician=True, num_snr=1000, range_snr=(0.5, 30)):
+def lpca_denoising(
+    volumes, sigma2, patch=4, coeff=2.3, rician=True, num_snr=1000, range_snr=(0.5, 30), exclude=None
+):
     """LPCA denoising of a volume series (list of 3d arrays, complex or real) with local noise variance
-    `sigma2`; eigenvalues below `coeff**2 * sigma2` are discarded. Returns a list of arrays (phase kept)."""
+    `sigma2`; eigenvalues below `coeff**2 * sigma2` are discarded. Returns a list of arrays (phase kept).
+
+    exclude: bool mask of invalid voxels (D24): left out of every patch (as voxels outside the volume); their
+        values are returned unchanged.
+    """
     mags = np.asarray([np.abs(vol) for vol in volumes], dtype=float)
     sigma2 = np.asarray(sigma2)
-    gdenoised = lpca_patches(mags, sigma2, patch=patch, coeff=coeff)
+    gdenoised = lpca_patches(mags, sigma2, patch=patch, coeff=coeff, exclude=exclude)
+    if exclude is not None:
+        gdenoised[:, np.asarray(exclude, dtype=bool)] = 0  # NaN (no patch); input values restored below
 
     if not rician:
         denoised = gdenoised
@@ -141,16 +179,22 @@ def lpca_denoising(volumes, sigma2, patch=4, coeff=2.3, rician=True, num_snr=100
         isinf = np.isinf(denoised)
         denoised[isinf] = gdenoised[isinf]
 
+    if exclude is not None:
+        exclude = np.asarray(exclude, dtype=bool)
+        denoised[:, exclude] = mags[:, exclude]
+
     if np.iscomplexobj(volumes[0]):
         return [np.exp(1j * np.angle(vol)) * voldn for vol, voldn in zip(volumes, denoised)]
     return [0 * np.asarray(vol) + voldn for vol, voldn in zip(volumes, denoised)]
 
 
-def lpca_patches(mags, sigma2, patch=4, coeff=2.3):
+def lpca_patches(mags, sigma2, patch=4, coeff=2.3, exclude=None):
     """patch stage of LPCA (before the Rician correction): mags (nvol, x, y, z) -> (nvol, x, y, z)
 
     One patch per voxel (patch^3 voxels, clipped at the volume bounds); PCA of each patch, components with
     eigenvalue <= coeff^2 * sigma2(voxel) discarded; patches merged with weights 1 / (1 + n_kept).
+    exclude: bool mask of voxels left out of every patch, as the voxels outside the volume (zero column, not
+    counted); NaN at these voxels (no contribution).
     """
     mags = np.asarray(mags, dtype=float)
     nvol, shape = mags.shape[0], mags.shape[1:]
@@ -159,13 +203,17 @@ def lpca_patches(mags, sigma2, patch=4, coeff=2.3):
     hi = patch - 1 - lo
     window = (patch,) * ndim
     size = patch**ndim
+    inside = np.ones(shape)
+    if exclude is not None:
+        inside[np.asarray(exclude, dtype=bool)] = 0
+        mags = mags * inside
 
-    # patches (npatch, nvol, size), zero outside the volume; n: number of voxels inside
+    # patches (npatch, nvol, size), zero outside the volume and at the excluded voxels; n: voxels counted
     padded = np.pad(mags, [(0, 0)] + [(lo, hi)] * ndim)
     patches = sliding_window_view(padded, window, axis=tuple(range(1, ndim + 1)))
     patches = patches.reshape(nvol, -1, size).transpose(1, 0, 2)
-    valid = sliding_window_view(np.pad(np.ones(shape), [(lo, hi)] * ndim), window).reshape(-1, size)
-    n = valid.sum(axis=1)
+    valid = sliding_window_view(np.pad(inside, [(lo, hi)] * ndim), window).reshape(-1, size)
+    n = np.maximum(valid.sum(axis=1), 1)
 
     # PCA of each patch (correlation with the transpose trick), thresholding, forward/backward projection
     corrs = patches @ patches.transpose(0, 2, 1) / n[:, None, None]

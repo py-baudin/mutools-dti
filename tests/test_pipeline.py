@@ -1,10 +1,11 @@
-import itertools
+﻿import itertools
 
 import numpy as np
 import pytest
 import tomio
 
 from mutools_dti import bmatrix, pipeline, rpbm
+from mutools_dti.invalid import Cause
 from mutools_dti.catalog import NanoDB
 from mutools_dti.series import DwiSeries
 
@@ -99,3 +100,23 @@ def test_first_readout_and_rpbm_mask():
     # mask: same as the denoising mask of the first protocol (smallest mixing time), first readout
     _, maps, _ = pipeline.denoise(series_list, overviews=False)
     np.testing.assert_array_equal(pipeline.rpbm_mask(series_list), maps["p100_ro01_mask"])
+
+
+def test_denoise_invalid():
+    """D24: invalid voxels left out and unchanged; background flagged per readout"""
+    series = synthetic_series(readouts=(1, 2))[1]
+    codes = np.zeros(series.signal.shape, np.uint8)
+    codes[6, 6, 2, 3] = Cause.SATURATED  # readout 1, idir 4
+    series = DwiSeries(series.name, series.signal, series.table, params=series.params, invalid=codes)
+    (out,), maps, _ = pipeline.denoise([series], overviews=False)
+    out_codes = np.asarray(out.invalid)
+    assert out_codes[6, 6, 2, 3] == Cause.SATURATED
+    # saturated voxel: left out of readout 1 (all its images keep their values), denoised in readout 2
+    np.testing.assert_array_equal(np.asarray(out.signal)[6, 6, 2, :7], np.asarray(series.signal)[6, 6, 2, :7])
+    assert not np.array_equal(np.asarray(out.signal)[6, 6, 2, 7:], np.asarray(series.signal)[6, 6, 2, 7:])
+    for ro, images in ((1, slice(0, 7)), (2, slice(7, 14))):
+        background = ~(np.asarray(maps[f"p100_ro{ro:02d}_mask"]) > 0)
+        assert background.any()
+        sub = out_codes[..., images]
+        assert np.all(sub[background] != 0) and np.all(sub[~background] != Cause.BACKGROUND)
+    assert not np.asarray(series.invalid)[background].any()  # input unchanged

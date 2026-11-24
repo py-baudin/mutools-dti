@@ -187,6 +187,38 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
   medians unchanged. New `dti-parse` (`dwi~s1`): images and rows identical to `dwi~p8`, codes = old masks
   (4 protocols). Helper `parity\same_snapshots.py A B`.
 
+- **S2** (saturation code at parse) was done with S1.
+- **S3 (2026-11-24)**: denoise. Voxels invalid in any image of a readout group are left out of the global noise
+  PCA (mean and components on the valid voxels), of the local 3×3×3 noise statistics and of the final Gaussian
+  filter (`masked_filter`: filt(x w) / filt(w), unbiased count from the valid voxels), and of every LPCA patch
+  (zero column, not counted: exact "missing", checked against the per-patch loop); they keep their input
+  values. Background (outside `<protocol>_ro<k>_mask`) is flagged `background` in the images of readout k.
+  Tests: `test_lpca_patches_exclude_vs_loop`, `test_excluded_voxels_do_not_corrupt` (changing an excluded voxel
+  changes nothing else), `test_denoise_invalid`.
+  New chain script `parity\run_phase8_chain.sh LABEL [SRC]` (from the new parse `dwi~s1`: denoise, DOFS,
+  tensor; SRC = a checkout run through `PYTHONPATH`, e.g. the worktree `Dev\mutools-dti-ref`). Reference
+  `p8\7-S1chain` (S1 code): identical to `p8\6-S1` (volumes; `metadata.yml` differs).
+  `p8\8-S3` vs `p8\7-S1chain`:
+  - denoising: readouts without saturated voxels change by rounding only (rel ≤ 5e-13: the mean of the PCA is
+    taken over a copy); readouts with saturated voxels (tm100 ro1–6: 286 to 2, tm200 ro1–5: 69 to 1, tm300
+    and tm400 ro1: 8, 1) change everywhere through the noise map (sigma2 median ratio 1.000 to 1.002, 1–99 %
+    0.93–1.07 in tm100 ro1) and the discrete LPCA eigenvalue cut: foreground rel. diff median 3e-5 to
+    1.7e-3, max 5 % to 76 % (tm100 ro2).
+  - DOFS: the background codes drop the pairs with a background echo (S1 rule), so the tensor mask shrinks
+    to about the denoise foreground: 39518 → 25857 (tm100; −13.7k to −14.3k per protocol, +5 to +8). On the
+    voxels in both masks: FA +0.0014 to +0.0020, MD −0.03 % to −0.17 %.
+  - New: 44 to 168 voxels with a NaN weighted mean (B6 NaN weights next to the dropped pairs), and 392 to 597
+    voxels of the new tensor mask unfitted (B9: FA 1). Both are handled in S4/S5.
+
+| snapshot | protocol | FA | MD | RD | wmean | wmean NaN |
+|---|---|---|---|---|---|---|
+| 8-S3 | tm100 | 0.27959 | 1.4253 | 1.2141 | 1005.8 | 44 |
+| 8-S3 | tm200 | 0.28931 | 1.3478 | 1.1292 | 936.17 | 70 |
+| 8-S3 | tm300 | 0.30765 | 1.2991 | 1.0727 | 871.73 | 66 |
+| 8-S3 | tm400 | 0.32215 | 1.2511 | 1.018 | 858.98 | 168 |
+
+(medians over the tensor mask, now about the denoise foreground: not comparable with the earlier rows)
+
 Draft (before the user choices):
 
 Rule: invalid voxels get a mask in the stage that detects them; every later stage uses it. Applied to the

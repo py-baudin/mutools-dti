@@ -1,4 +1,4 @@
-import numpy as np
+﻿import numpy as np
 import pytest
 
 from mutools_dti import denoise
@@ -37,8 +37,9 @@ def test_foreground_mask():
     assert mask[5, 5, 2] and not mask[0, 0, 0]
 
 
-def loop_patches(mags, sigma2, patch=4, coeff=2.3):
-    """reference: per-patch loop of mutools.noise.lpca (select_patches, pca_denoise, merge_patches)"""
+def loop_patches(mags, sigma2, patch=4, coeff=2.3, exclude=None):
+    """reference: per-patch loop of mutools.noise.lpca (select_patches, pca_denoise, merge_patches);
+    `exclude`: voxels dropped from every patch"""
     nvol, shape = mags.shape[0], np.array(mags.shape[1:])
     flat = mags.reshape(nvol, -1)
     offsets = np.indices((patch,) * 3).reshape(3, -1).T - (patch - 1) // 2
@@ -48,6 +49,10 @@ def loop_patches(mags, sigma2, patch=4, coeff=2.3):
     for center in np.indices(shape).reshape(3, -1).T:
         coords = center + offsets
         coords = coords[np.all((coords >= 0) & (coords < shape), axis=1)]
+        if exclude is not None:
+            coords = coords[~exclude[tuple(coords.T)]]
+        if not len(coords):
+            continue
         idx = np.ravel_multi_index(coords.T, shape)
         values = flat[:, idx]
         d, w = np.linalg.eigh(values @ values.T / values.shape[1])
@@ -56,7 +61,8 @@ def loop_patches(mags, sigma2, patch=4, coeff=2.3):
         weight = 1 / (1 + keep.sum())
         norm[idx] += weight
         out[:, idx] += (w @ (w.T @ values)) * weight
-    return (out / norm).reshape(mags.shape)
+    with np.errstate(invalid="ignore"):
+        return (out / norm).reshape(mags.shape)
 
 
 def test_lpca_patches_vs_loop():
@@ -83,3 +89,36 @@ def test_lpca_reduces_error(complex_data):
     err_noisy = np.sqrt(np.mean((np.abs(noisy) - truth) ** 2))
     err_dn = np.sqrt(np.mean((np.abs(np.array(out)) - truth) ** 2))
     assert err_dn < 0.6 * err_noisy
+
+
+def test_lpca_patches_exclude_vs_loop():
+    mags = add_noise(phantom(shape=(9, 8, 5)), 10.0, rician=True)
+    sigma2 = np.full(mags.shape[1:], 100.0)
+    exclude = np.zeros(mags.shape[1:], bool)
+    exclude[4, 4, 2] = exclude[0, 0, 0] = exclude[5, 4, 2] = True
+    ref = loop_patches(mags, sigma2, coeff=1.3, exclude=exclude)
+    new = denoise.lpca_patches(mags, sigma2, coeff=1.3, exclude=exclude)
+    assert np.all(np.isnan(new[:, exclude]))
+    assert np.allclose(new[:, ~exclude], ref[:, ~exclude], rtol=1e-12, atol=0)
+
+
+def test_excluded_voxels_do_not_corrupt():
+    # D24: the value of an excluded voxel has no effect on the other voxels
+    noisy = add_noise(phantom(), 15.0, rician=True)
+    exclude = np.zeros(noisy.shape[1:], bool)
+    exclude[12, 12, 4] = exclude[3, 20, 1] = True
+    corrupt = noisy.copy()
+    corrupt[:, exclude] = 1e6
+    results = []
+    for data in (noisy, corrupt):
+        sigma2, _, _ = denoise.noise_estimation(data[1:], spacing=(1, 1, 1), exclude=exclude)
+        out = np.array(denoise.lpca_denoising(list(data), sigma2, coeff=1.3, exclude=exclude))
+        results.append((sigma2, out))
+    (s_a, out_a), (s_b, out_b) = results
+    assert np.allclose(s_a, s_b, rtol=1e-10)
+    assert np.allclose(out_a[:, ~exclude], out_b[:, ~exclude], rtol=1e-10)
+    assert np.all(out_b[:, exclude] == 1e6)  # excluded voxels unchanged
+    # no exclusion: same as before
+    sigma2, _, _ = denoise.noise_estimation(noisy[1:], spacing=(1, 1, 1))
+    s_none, _, _ = denoise.noise_estimation(noisy[1:], spacing=(1, 1, 1), exclude=np.zeros_like(exclude))
+    assert np.array_equal(sigma2, s_none)
