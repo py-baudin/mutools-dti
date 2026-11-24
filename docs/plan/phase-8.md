@@ -154,3 +154,47 @@ partial exclusions #5, #9, #10 written as count maps, not labels):
 | 3 | no water value in another direction | #10, #11 → #13 (B9) |
 | 4 | negative eigenvalue | #15 |
 | 5 | outside the RPBM mask / not monotonic (RPBM volume only) | #17 |
+
+### Invalid-voxel flow (D24, user 2026-11-24)
+
+User choices (2026-11-24): per-image cause codes in `DwiSeries` (replacing `satmask`); the two foreground
+masks kept as two causes (denoise background first, DOFS background second); flagged voxels excluded from
+the LPCA patches (and from the global noise PCA), like voxels outside the volume (zero column, not counted:
+exact "missing" in the patch correlation).
+
+Measured (`p8\5-B5`): the denoise foreground (25.9k to 28.9k voxels per protocol and readout) is inside the DOFS
+foreground (43835) up to 0.1 to 4 %; 12k voxels of each tensor mask are outside it (median FA 0.48 to 0.53 vs
+0.28 to 0.32 inside): they leave the tensor fit, the medians will move.
+
+Implementation steps (one commit each, `run_phase8.sh` snapshot and medians after each):
+- S1 data model: `invalid.py` (cause codes, chain order, ITK-SNAP label file, `first_cause` reduction);
+  `DwiSeries.invalid` uint8 replaces `satmask`; handlers write `<protocol>_invalid` (4D, per protocol: D18
+  for this file), read old `saturation_mask_*` files as code `saturated`.
+- S2 parse: saturation → code. S3 denoise: LPCA and noise PCA skip invalid voxels; denoise background → code
+  per readout. S4 DOFS: twitch, DOFS background, pairs with an invalid echo dropped, no dual-echo value,
+  clipping, weighted-mean failure → codes; water series carry `invalid`. S5 tensor: fit only voxels with no
+  invalid image (B9), NaN metrics elsewhere, Otsu and negative eigenvalue → codes; 3D `<protocol>_invalid`.
+  S6 RPBM: tensor invalid volumes replace its mask and `isfinite` test. S7 D14: NaN no longer written as -1.
+
+Draft (before the user choices):
+
+Rule: invalid voxels get a mask in the stage that detects them; every later stage uses it. Applied to the
+audit:
+- Data model: `DwiSeries.satmask` (bool, per image) becomes `DwiSeries.invalid`: uint8 (x, y, z, n), 0 =
+  valid, else the cause code of that image voxel (first cause in chain order, codes ordered by the chain).
+  `take`/`select`/`groupby` carry it like `satmask` today. Stages add codes, never clear them.
+- Per-voxel causes (background) set every image of the voxel; per-image causes (saturation, twitch, no
+  dual-echo solution) set one image. A stage needing all images of a voxel (tensor fit: 7 unknowns, 7 images
+  on AIM) treats a voxel with any invalid image as invalid.
+- Codes: 1 saturation (parse, #1), 2 background (one foreground mask, computed once, #2/#4 merged), 3 twitch
+  (#5, b-min readouts), 4 no dual-echo water value (#7, per pair, then per direction when all pairs are
+  invalid), 5 clipped `> 5e4` (#8), 6 weighted-mean failure (#11), 7 not fitted / below Otsu (#12/#13), 8
+  negative eigenvalue (#15), 9 RPBM exclusion (#17), 10 RPBM outlier (#18).
+- Uses: denoise (LPCA) keeps all voxels (patches need a full grid) but the flagged voxels stay flagged; DOFS
+  b0 fit uses background, saturation and twitch; per-direction DOFS drops the pairs with an invalid echo
+  (replaces the 0-as-missing of `average_pairs`); tensor fits only the voxels with no invalid image (B9 fixed
+  by construction) and writes NaN metrics elsewhere; RPBM uses the tensor-stage invalid volume instead of
+  its own mask and `isfinite` test.
+- On disk (D14/D18): one uint8 volume per protocol output, `<protocol>_invalid` (4D, one channel per image,
+  or 3D reduced = first cause over images, for the tensor and RPBM outputs) + ITK-SNAP label file; NaN no
+  longer written as -1.

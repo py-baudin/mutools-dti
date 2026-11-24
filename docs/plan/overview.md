@@ -310,6 +310,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D20 | `register` default | `False` until Phase 10, then `True` |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |
 | D23 | names (user remark, 2026-11-23: name parsing will differ for Bruker data) | image names are opaque keys chosen by the reader (only the AIM reader knows `dwi_ste_tm..._ro.._idir..`); stages select on table fields only; links between files are explicit row fields in `metadata.yml`: `protocol` (rows → `DwiSeries`) and `satmask` (name of the saturation-mask file); derived names = protocol name + suffix built from fields. Legacy row fields kept unchanged until Phase 8 (incl. `bmatrix` in raw Siemens order); parity allows the two new keys |
+| D24 | invalid voxels (user, 2026-11-24) | general rule: invalid voxels get a mask as soon as they are known (the stage that detects them), and every later stage uses that mask so they do not corrupt its results (no sentinel values such as 0 or NaN standing for "missing") |
 | D22 | rewrite method (user, 2026-11-23) | new `src/mutools_dti` written from scratch; old package moved to `legacy/mutools_dti` (read-only reference, outside `src/`: not importable, not tested, not packaged), deleted in Phase 11 |
 
 ## 8. Baseline timings and reproducibility
