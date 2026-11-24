@@ -1,7 +1,9 @@
 """Processing stages on DwiSeries (plain functions; machines wrappers in toolbox/dti.py)."""
 
+import dataclasses
 import logging
 import sys
+import warnings
 
 import numpy as np
 import tomio
@@ -14,6 +16,10 @@ from .series import DwiSeries
 
 LOGGER = logging.getLogger(__name__)
 
+# names of the per-readout maps: <protocol>_ro<readout>_<map>
+READOUT_NAME = Formatter("{protocol}_ro{readout:02d}")
+DENOISE_MAPS = ("mask", "sigma2", "mSNR_b0", "mSNR_b400")
+
 
 def denoise(series_list, coeff=1.3, overviews=True):
     """LPCA denoising, per protocol and readout (b-min image first).
@@ -24,13 +30,12 @@ def denoise(series_list, coeff=1.3, overviews=True):
     Returns: denoised series (same tables, invalid codes completed), maps {name: volume} and overview images
     {name.png: PIL image}; names `<protocol>_ro<readout>_<map>`.
     """
-    group_name = Formatter("{protocol}_ro{readout:02d}")
     denoised_list, maps, images = [], {}, {}
     for series in series_list:
         signal = np.array(series.signal)
         background = []
         for readout, group in series.groupby("readout"):
-            title = group_name(protocol=series.name, readout=int(readout))
+            title = READOUT_NAME(protocol=series.name, readout=int(readout))
             LOGGER.info("Denoising: %s", title)
             bmin = group.bmin()
             order = [bmin] + [i for i in range(len(group)) if i != bmin]
@@ -63,6 +68,111 @@ def denoise(series_list, coeff=1.3, overviews=True):
             denoised.flag(mask, iv.Cause.BACKGROUND, images=positions)
         denoised_list.append(denoised)
     return denoised_list, maps, images
+
+
+def reference_image(series_list):
+    """registration reference: (series, image name) of the b-min image, first readout, of the protocol with the
+    smallest mixing time"""
+    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
+    readout = min(series.table.unique("readout"))
+    group = series.select(series.table.readout == readout)
+    return series, group.images[group.bmin()]
+
+
+def register(series_list, maps=None, config=None, overviews=True):
+    """rigid in-plane registration of every image onto the reference image (`reference_image`)
+
+    Images are resampled on the reference grid (cubic spline), their cause codes by nearest neighbour; voxels
+    mapped outside the moving image are flagged `outside_fov`. The per-readout maps of `denoise` found in `maps`
+    (`<protocol>_ro<readout>_<map>`) follow the transformation of the readout's b-min image (the image they
+    were computed from); other maps are dropped.
+    config: tomio.elastix settings (default: `registration.CONFIG`)
+    Returns: registered series (same tables), warped maps, transformations {image name: serialized} (none for
+    the reference image), overview images {name.png: PIL image} and profile figures {name.png: figure}.
+    """
+    from . import registration as rg
+
+    maps = maps or {}
+    ref_series, ref_name = reference_image(series_list)
+    ref = ref_series.image(ref_name)
+    header = ref.header
+    LOGGER.info("Registration reference: %s", ref_name)
+
+    registered_list, warped, transforms, images, figures = [], {}, {}, {}, {}
+    for series in series_list:
+        names = series.images
+        moving = [i for i, name in enumerate(names) if not (series is ref_series and name == ref_name)]
+        LOGGER.info("Registering: %s (%d images)", series.name, len(moving))
+        vols, trans = rg.register(ref, [series.image(i) for i in moving], config=config)
+
+        shape = tuple(ref.shape) + (len(series),)
+        signal = np.zeros(shape, dtype=series.signal.dtype)
+        codes = iv.empty(shape)
+        for i, vol, tr in zip(moving, vols, trans):
+            signal[..., i] = vol
+            codes[..., i] = rg.warp(tr, series.invalid[..., i])
+            iv.flag(codes[..., i], ~rg.field_of_view(tr, series.image(i)), iv.Cause.OUTSIDE_FOV)
+            transforms[names[i]] = tr
+        if series is ref_series:
+            index = series.index(ref_name)
+            signal[..., index] = ref
+            codes[..., index] = series.invalid[..., index]
+        new = dataclasses.replace(
+            series, signal=tomio.Volume(signal, **header), invalid=tomio.Volume(codes, **header)
+        )
+        registered_list.append(new)
+
+        # per-readout maps: transformation of the readout's b-min image
+        for readout, group in series.groupby("readout"):
+            bmin_name = group.images[group.bmin()]
+            prefix = READOUT_NAME(protocol=series.name, readout=int(readout))
+            for suffix in DENOISE_MAPS:
+                name = f"{prefix}_{suffix}"
+                if name not in maps:
+                    continue
+                if bmin_name in transforms:
+                    warped[name] = rg.warp(transforms[bmin_name], maps[name])
+                else:
+                    warped[name] = maps[name]  # reference image: unchanged
+
+        if overviews and moving:
+            before = [np.abs(np.asarray(series.image(i))) for i in moving]
+            after = [np.abs(np.asarray(new.image(i))) for i in moving]
+            refmag = np.abs(np.asarray(ref))
+            for label, vols_ in [("original", before), ("registered", after)]:
+                boards = [plot.make_checkerboard(refmag, vol, size=10) for vol in vols_]
+                images[f"{series.name}-overview-{label}.png"] = plot.volumes_overview(boards, axis=2, n=4)
+                figures[f"{series.name}-profiles-{label}.png"] = plot.plot_profiles(
+                    [refmag] + vols_, title=f"{series.name} {label}", locs=[0.25, 0.5, 0.75]
+                )
+    return registered_list, warped, transforms, images, figures
+
+
+def snr_maps(series_list, maps):
+    """SNR maps of `denoise` (`<protocol>_ro<readout>_mSNR_b0`, `_mSNR_b400`), NaN where the readout's b-min
+    image is saturated, and their mean magnitude over the readouts, `<protocol>_mSNR_b0_mean` (old
+    `dti-regmaskSNR`, `mSNR_b0_tm<mixtime>`)"""
+    out = {}
+    for series in series_list:
+        b0_maps = []
+        for readout, group in series.groupby("readout"):
+            prefix = READOUT_NAME(protocol=series.name, readout=int(readout))
+            saturated = np.asarray(group.invalid[..., group.bmin()]) == iv.Cause.SATURATED
+            for suffix in ("mSNR_b0", "mSNR_b400"):
+                name = f"{prefix}_{suffix}"
+                if name not in maps:
+                    continue
+                vol = np.array(maps[name], dtype=float)
+                vol[saturated] = np.nan
+                out[name] = tomio.Volume(vol, **maps[name].header)
+                if suffix == "mSNR_b0":
+                    b0_maps.append(out[name])
+        if b0_maps:
+            with np.errstate(invalid="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN voxels
+                mean = np.nanmean(np.abs(np.stack(b0_maps, axis=-1)), axis=-1)
+            out[f"{series.name}_mSNR_b0_mean"] = tomio.Volume(mean, **b0_maps[0].header)
+    return out
 
 
 # DOFS defaults: AIM protocol (to be read from the data when available, overview P2)
@@ -414,6 +524,7 @@ def run(
     tensor=True,
     rpbm=False,
     coeff=1.3,
+    register_params=None,
     dofs_params=None,
     tensor_params=None,
     rpbm_params=None,
@@ -424,15 +535,13 @@ def run(
     dofs: skipped (with a message) when a protocol has a single readout; without DOFS the tensor is fitted on
         the magnitude of the first readout (`first_readout`)
     rpbm: needs `tensor`; mask from `rpbm_mask`
-    coeff: LPCA coefficient; dofs_params, tensor_params, rpbm_params: keyword arguments of `dofs`,
-        `fit_tensor` and `rpbm`
+    coeff: LPCA coefficient; register_params, dofs_params, tensor_params, rpbm_params: keyword arguments of
+        `register`, `dofs`, `fit_tensor` and `rpbm`
     Returns {stage: output}, stages run only:
-        "denoise": (series list, maps, images), "dofs": (water series list, maps), "tensor": maps,
-        "rpbm": maps
+        "denoise": (series list, maps, images), "register": (series list, maps, transforms, images, figures),
+        "dofs": (water series list, maps), "tensor": maps, "rpbm": maps
     """
     stages = sys.modules[__name__]  # the switches shadow the stage functions
-    if register:
-        raise NotImplementedError("registration is not ported yet (phase 10)")
     if rpbm and not tensor:
         raise ValueError("rpbm needs the tensor fit")
 
@@ -441,6 +550,10 @@ def run(
     if denoise:
         results["denoise"] = stages.denoise(current, coeff=coeff)
         current = results["denoise"][0]
+    if register:
+        maps = results["denoise"][1] if denoise else None
+        results["register"] = stages.register(current, maps, **(register_params or {}))
+        current = results["register"][0]
 
     if dofs and any(len(s.table.unique("readout")) < 2 for s in current):
         LOGGER.info("DOFS skipped: single-readout protocol(s)")

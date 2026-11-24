@@ -9,7 +9,7 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-24)
-- Phase 8: every step done or moved (2026-11-24); next phase 10. Masked-voxel audit done; rule D24 (invalid voxels masked early, mask used downstream): steps S1–S7. Before/after method: phase-8.md (`run_phase8.sh`).
+- Phase 10 in progress (2026-11-24): registration ported (old settings), rigid settings compared (candidate mi + foreground mask); next: non-rigid step (user), then downstream check. Comparison: `DATA_ROOTparitympare_registration.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
@@ -101,9 +101,11 @@ commit; the commit message names the step.
 - Sanity checks + results note: done (2026-11-23), overview PNG checked by the user
 
 ## Phase 10 — [Registration with tomio](phase-10.md)
-- `registration.py`, `dti-register`: todo
-- `dti-regmaskSNR` rewritten: todo
+- `registration.py`, `dti-register`: done (2026-11-24), old settings, D25 (`outside_fov` cause)
+- `dti-regmaskSNR` rewritten: done (2026-11-24), `pipeline.snr_maps`
+- Rigid settings compared (old ones may not be optimal, user): done (2026-11-24), candidate mi + foreground mask (downstream check pending)
 - Validation vs old registration; `register=True` default: todo
+- Non-rigid step after the best rigid one (user): todo
 
 ## Phase 10a — [Rationalization and improvements](phase-10a.md)
 - Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: todo

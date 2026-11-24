@@ -18,16 +18,17 @@ class Cause(enum.IntEnum):
     VALID = 0
     SATURATED = 1  # parse: magnitude above the ADC range
     BACKGROUND = 2  # denoise: foreground mask of the b-min image (per readout)
-    TWITCH = 3  # DOFS b0: muscle twitch (signal drop in one b-min readout)
-    BACKGROUND_DOFS = 4  # DOFS b0: foreground mask of the b0 fat/water separation
-    NO_DUALECHO = 5  # DOFS: no dual-echo water value for the echo pair
-    CLIPPED = 6  # DOFS: water or fat value above the clipping limit
-    WEIGHTS = 7  # DOFS: weighted mean of the pairs undefined
-    BAD_SIGNAL = 8  # tensor: signal negative, non-finite or zero in every image, no other cause
-    BELOW_OTSU = 9  # tensor: b-min signal below the Otsu threshold (`--mask otsu`)
-    NEGATIVE_EIGENVALUE = 10  # tensor: non-physical tensor
-    RPBM_QC = 11  # RPBM `--QC`: radial diffusivity not decreasing with time
-    RPBM_OUTLIER = 12  # RPBM: parameter above its limit
+    OUTSIDE_FOV = 3  # register: mapped outside the moving image (no data)
+    TWITCH = 4  # DOFS b0: muscle twitch (signal drop in one b-min readout)
+    BACKGROUND_DOFS = 5  # DOFS b0: foreground mask of the b0 fat/water separation
+    NO_DUALECHO = 6  # DOFS: no dual-echo water value for the echo pair
+    CLIPPED = 7  # DOFS: water or fat value above the clipping limit
+    WEIGHTS = 8  # DOFS: weighted mean of the pairs undefined
+    BAD_SIGNAL = 9  # tensor: signal negative, non-finite or zero in every image, no other cause
+    BELOW_OTSU = 10  # tensor: b-min signal below the Otsu threshold (`--mask otsu`)
+    NEGATIVE_EIGENVALUE = 11  # tensor: non-physical tensor
+    RPBM_QC = 12  # RPBM `--QC`: radial diffusivity not decreasing with time
+    RPBM_OUTLIER = 13  # RPBM: parameter above its limit
 
 
 DTYPE = np.uint8
@@ -36,6 +37,7 @@ DTYPE = np.uint8
 COLORS = {
     Cause.SATURATED: (255, 0, 0),
     Cause.BACKGROUND: (80, 80, 80),
+    Cause.OUTSIDE_FOV: (40, 40, 120),
     Cause.TWITCH: (255, 128, 0),
     Cause.BACKGROUND_DOFS: (160, 160, 160),
     Cause.NO_DUALECHO: (0, 128, 255),

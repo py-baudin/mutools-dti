@@ -81,6 +81,34 @@ def dti_denoise(data, coeff):
 
 
 @ma.machine()
+@ma.input("input", ["dti_denoised", "dti_parsed"], handler=default_handler, default="dti_denoised")
+@ma.output("dti_registered", handler=default_handler)
+def dti_register(input):
+    """rigid in-plane registration onto the b-min image of the first readout and mixing time (tomio.elastix)"""
+    from .. import pipeline
+
+    series_list, maps = data_to_series(input)
+    registered, warped, transforms, images, figures = pipeline.register(series_list, maps)
+    out = series_to_data(registered, warped)
+    out["info"]["transform"] = transforms
+    out["images"] = images
+    out["figures"] = figures
+    return out
+
+
+@ma.machine()
+@ma.input("input", ["dti_registered", "dti_denoised"], handler=default_handler, default="dti_registered")
+@ma.output("dti_snr_masked", handler=default_handler)
+def dti_regmaskSNR(input):
+    """SNR maps of the denoising (registered by default), NaN where saturated, and their mean over readouts"""
+    from .. import pipeline
+
+    series_list, maps = data_to_series(input)
+    snr = pipeline.snr_maps(series_list, maps)
+    return {"volumes": snr, "info": {"metadata": input["info"]["metadata"], **format_info()}}
+
+
+@ma.machine()
 @ma.input(
     "input", ["dti_registered", "dti_denoised", "dti_parsed"], handler=default_handler, default="dti_registered"
 )

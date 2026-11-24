@@ -9,7 +9,7 @@ def test_flag_keeps_first_cause():
     iv.flag(codes, [[1, 0], [0, 0], [1, 1]], Cause.TWITCH)
     iv.flag(codes, [[1, 1], [0, 0], [0, 0]], Cause.SATURATED)
     assert codes.dtype == np.uint8
-    assert codes.tolist() == [[3, 1], [0, 0], [3, 3]]
+    assert codes.tolist() == [[Cause.TWITCH, 1], [0, 0], [Cause.TWITCH, Cause.TWITCH]]
 
 
 def test_flag_broadcast():
@@ -26,7 +26,7 @@ def test_first_cause_and_valid():
 
 
 def test_counts_labels():
-    codes = np.array([0, 1, 1, 10], np.uint8)
+    codes = np.array([0, 1, 1, Cause.NEGATIVE_EIGENVALUE], np.uint8)
     assert iv.counts(codes) == {"saturated": 2, "negative_eigenvalue": 1}
     labels = iv.labels()
     assert labels[int(Cause.SATURATED)] == "saturated"

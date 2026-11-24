@@ -62,8 +62,6 @@ def test_run_options():
     series_list = synthetic_series()
     out = pipeline.run(series_list, denoise=False, tensor=True)
     assert set(out) == {"tensor"}
-    with pytest.raises(NotImplementedError):
-        pipeline.run(series_list, register=True)
     with pytest.raises(ValueError):
         pipeline.run(series_list, tensor=False, rpbm=True)
 
