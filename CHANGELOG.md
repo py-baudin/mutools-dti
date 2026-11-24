@@ -51,6 +51,11 @@ the rewrite reaches parity.
   images valid and positive (`dti_fit/<protocol>_invalid`, NaN metrics elsewhere); RPBM uses the tensor
   codes (`RPBM_invalid`).
 
+- On-disk format 2 (`format.yml`): images written as one 4D volume per protocol (`<protocol>.mha`), NaN
+  written as NaN (no longer -1). Outputs of the old layout are still read.
+- Tensor fit: a zero signal is fitted (the log-linear initial guess floors it); cause `bad_signal` for
+  negative, non-finite or all-zero signals.
+
 ### Fixed (phase 8)
 - Voxels left in the tensor mask but not fitted (a non-positive direction) were written with FA 1, MD 0 and
   counted as valid (B9).

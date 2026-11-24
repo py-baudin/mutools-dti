@@ -275,6 +275,16 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
 | 11-zero | tm300 | 0.30305 | 1.3056 | 1.0821 | 876.38 | 0 |
 | 11-zero | tm400 | 0.31749 | 1.2597 | 1.0304 | 866.44 | 0 |
 
+- **D18 + S7 (user 2026-11-24: images as 4D)**: on-disk format 2, marked by `format.yml`
+  (`mutools_dti_format: 2`, written by every output): images as one 4D `<protocol>.mha` per protocol (channel i
+  = the protocol's i-th row of `metadata.yml`), next to `<protocol>_invalid.mha`; NaN written as NaN (±inf as
+  NaN), D14 done. Old outputs (no `format.yml`) still read: per-image volumes, -1 decoded as NaN, `satmask`
+  masks. `handlers.format_info`, `is_old_layout`; test `test_handler_old_layout`. Parity helpers
+  `medians.py`, `same_snapshots.py` decode -1 only without `format.yml`; `run_phase8_chain.sh` takes
+  `PARSED=<branch>`. `dwi~s7` (new parse): 4 × (`<protocol>.mha`, `_invalid.mha`) + metadata, format, labels.
+  `p8\12-S7` (chain from `dwi~s7`) vs `p8\11-zero`: all volumes identical (`dti_dofs` 406, `dti_fit` 50),
+  `labels_invalid.txt` differs (cause renamed after `10-S6`), `format.yml` added; medians identical.
+
 Draft (before the user choices):
 
 Rule: invalid voxels get a mask in the stage that detects them; every later stage uses it. Applied to the

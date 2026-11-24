@@ -87,9 +87,9 @@ commit; the commit message names the step.
   - S2 parse, S3 denoise: done (2026-11-24); tensor mask ~ denoise foreground (−14k voxels), FA +0.002 on the common mask
   - S4 DOFS, S5 tensor (B9), S6 RPBM: done (2026-11-24), one commit; + R2* filter NaN spread fixed
   - Zero signals fitted in the tensor (user): done (2026-11-24); 579 of 3462 voxels recovered, most others negative eigenvalue
-  - S7 D14 NaN no longer -1: todo
+  - S7 D14 NaN no longer -1: done (2026-11-24) with D18
 - Target `dwi` renamed `dti_parsed` (D2): todo
-- D18 on-disk format decided: todo
+- D18 on-disk format decided: done (2026-11-24), format 2: 4D images per protocol (user), `format.yml`; values identical
 - D14 NaN as -1 replaced by a separate mask file: replaced by S1/S7 (cause-code volumes)
 
 ## Phase 9 — [Dataset 2, mouse](phase-9.md)

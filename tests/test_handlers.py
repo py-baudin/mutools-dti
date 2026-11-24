@@ -12,7 +12,7 @@ GEOM = dict(spacing=(2.0, 2.0, 9.0), origin=(1.0, 2.0, 3.0))
 def make_series(name, mixtime, n=3, shape=(4, 5, 2)):
     rng = np.random.default_rng(mixtime)
     signal = rng.random(shape + (n,)) + 1j * rng.random(shape + (n,))
-    signal[0, 0, 0, 1] = np.nan  # NaN in a complex volume: comes back as -1 (PARITY, old reader)
+    signal[0, 0, 0, 1] = np.nan  # NaN kept (format 2)
     signal[0, 1, 0, 1] = -1 - 1.2246468e-16j  # magnitude 1, phase pi: real part exactly -1, kept
     codes = np.zeros(shape + (n,), np.uint8)
     codes[1, 1, 1, 0] = iv.Cause.SATURATED
@@ -43,10 +43,13 @@ def test_handler_roundtrip(tmp_path):
 
     loaded = roundtrip(tmp_path, data)
 
-    # files: 6 images, 2 code volumes (4d, one per protocol), 2 maps, metadata, 2 label files
+    # files: per protocol 4d images and 4d codes, 2 maps, metadata, format marker, 2 label files
     files = sorted(p.name for p in tmp_path.iterdir())
-    assert "protoA_invalid.mha" in files and "labels_invalid.txt" in files
-    assert len([f for f in files if f.endswith(".mha")]) == 10
+    assert sorted(f for f in files if f.endswith(".mha")) == [
+        "protoA.mha", "protoA_invalid.mha", "protoA_map.mha", "protoA_mask.mha", "protoB.mha", "protoB_invalid.mha"
+    ]
+    assert {"labels_invalid.txt", "format.yml", "metadata.yml"} <= set(files)
+    assert tomio.read_volume(tmp_path / "protoA.mha", as_complex=True).shape == (4, 5, 2, 3)
     meta = yaml.safe_load((tmp_path / "metadata.yml").read_text())
     assert list(meta) == list(s1.table) + list(s2.table)  # order kept on disk
     assert meta["protoB_img1"]["protocol"] == "protoB" and meta["protoB_img1"]["mixtime"] == 200
@@ -59,11 +62,7 @@ def test_handler_roundtrip(tmp_path):
         assert new.table == {name: {**ref.params, **row} for name, row in ref.table.items()}
         assert new.params["mixtime"] == ref.params["mixtime"] and new.params["type"] == "STE"
         assert new.signal.dtype == complex
-        assert not np.isnan(new.signal).any()
-        assert new.signal[0, 0, 0, 1] == -1
-        assert new.signal[0, 1, 0, 1] == ref.signal[0, 1, 0, 1]
-        finite = ~np.isnan(ref.signal)
-        assert np.array_equal(new.signal[finite], ref.signal[finite])
+        assert np.array_equal(new.signal, ref.signal, equal_nan=True)  # NaN kept, -1 kept
         assert new.invalid.dtype == np.uint8 and np.array_equal(new.invalid, ref.invalid)
         assert new.signal.spacing == GEOM["spacing"] and new.signal.origin == GEOM["origin"]
 
@@ -119,3 +118,18 @@ def test_legacy_aim_fields():
     assert new["dwi_ste_tm100_ro01_idir01"]["satmask"] == "saturation_mask_tm100_ro01_idir01"
     assert "satmask" not in new["dwi_ste_tm100_ro01_idir02"]
     assert "protocol" not in rows["dwi_ste_tm100_ro01_idir01"]  # input unchanged
+
+
+def test_handler_old_layout(tmp_path):
+    # old outputs: one volume per image (row key), NaN written as -1, no format.yml
+    signal = np.arange(24, dtype=float).reshape(2, 3, 4) + 1
+    meta = {"old_ro01_idir01": {"mixtime": 100, "protocol": "p100"}, "old_ro01_idir02": {"mixtime": 100, "protocol": "p100"}}
+    tomio.write_volume(tmp_path / "old_ro01_idir01.mha", tomio.Volume(signal, **GEOM))
+    signal2 = signal.copy()
+    signal2[0, 0, 0] = -1  # old NaN code
+    tomio.write_volume(tmp_path / "old_ro01_idir02.mha", tomio.Volume(signal2, **GEOM))
+    (tmp_path / "metadata.yml").write_text(yaml.safe_dump(meta))
+    assert handlers.is_old_layout(tmp_path)
+    (series,), others = handlers.data_to_series(handlers.default_handler.load(None, tmp_path))
+    assert series.name == "p100" and series.images == list(meta) and series.signal.shape == (2, 3, 4, 2)
+    assert np.isnan(series.signal[0, 0, 0, 1]) and series.signal[0, 0, 0, 0] == 1 and not others

@@ -301,11 +301,11 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D11 | dataset 2 input program | same `dti-parse`, `--source auto|aim|dicom|bruker`; 2026-11-23 (user): dataset 2 read from ParaVision files only (tomio Bruker module), scan selector `--scans`/`--match`; the DICOM export has no diffusion tags (phase 9) |
 | D12 | RPBM on dataset 2 | not run |
 | D13 | registration on dataset 2 | not in this plan |
-| D14 | NaN on disk | `nan_as=-1` until parity; then (user, 2026-11-23) NaN no longer coded as -1: invalid voxels in a separate mask file (Phase 8, with D18) |
+| D14 | NaN on disk | `nan_as=-1` until parity; then (user, 2026-11-23) NaN no longer coded as -1 (Phase 8, done 2026-11-24: NaN written as NaN; invalid voxels in the cause-code volumes, D24) |
 | D15 | tomio version | `tomio>=0.2` from the repo; Phase 10 may need branch `elastix-next` |
 | D16 | logging | `logging` in library code, `print` only in toolbox wrappers |
 | D17 | data model | `DwiSeries` per protocol (§3.1) |
-| D18 | on-disk format | today's per-image layout until parity; 4D per protocol decided in Phase 8 |
+| D18 | on-disk format | today's per-image layout until parity; Phase 8 (user, 2026-11-24): format 2, images as one 4D volume per protocol + `<protocol>_invalid`, marked by `format.yml`; old layout still read |
 | D19 | parity scripts and baseline | outside the repo: `DATA_ROOT\parity\`, `DATA_ROOT\baseline\` |
 | D20 | `register` default | `False` until Phase 10, then `True` |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |

@@ -1,11 +1,17 @@
 """machines file handler (tomio) and DwiSeries <-> handler data.
 
-On-disk layout (D18): one 3d `.mha` per image (NaN written as -1), named by the table keys; `metadata.yml` =
-{image name: row fields}; per protocol, `<protocol>_invalid.mha`: 4d uint8 cause codes of its images (D24,
-`invalid.Cause`; ITK-SNAP labels in `labels_invalid.txt`). Links between files are explicit row fields
-(D23), file names are never parsed:
+On-disk layout, format 2 (phase 8: D18, D14), marked by `format.yml`:
+    <protocol>.mha          4d images of a protocol (channel i = its i-th row in `metadata.yml`)
+    <protocol>_invalid.mha  4d uint8 cause codes of its images (D24, `invalid.Cause`; ITK-SNAP labels in
+                            `labels_invalid.txt`)
+    metadata.yml            {image name: row fields}, rows of a protocol in channel order
+    other maps              one volume per map
+    NaN written as NaN.
+Old outputs (no `format.yml`): one 3d volume per image, named by its row key, NaN written as -1 (decoded on
+load), saturation masks named by the rows' `satmask` fields (read as code `saturated`).
+Links between files are explicit row fields (D23), file names are never parsed (derived names: protocol
+name + suffix):
     protocol: name of the DwiSeries the image belongs to
-    satmask:  (old outputs only) name of the image's saturation-mask volume, read as code `saturated`
 Protocol params are stored in every row; on load they are the fields constant over a protocol's rows.
 """
 
@@ -25,10 +31,22 @@ from ..series import DwiSeries
 LOGGER = logging.getLogger(__name__)
 
 VOL_EXTS = [".mha", ".mhd", ".nii", ".nii.gz"]
-NAN_AS = -1  # D14
+OLD_NAN = -1  # NaN code of the old outputs (D14)
+FORMAT = 2
+FORMAT_FILE = "format.yml"
 LINK_FIELDS = ("protocol", "satmask")
 
 default_handler = ma.MultiHandler()
+
+
+def format_info():
+    """info entry marking an output folder as format 2 (written as `format.yml`)"""
+    return {"format": {"mutools_dti_format": FORMAT}}
+
+
+def is_old_layout(folder):
+    """True for a folder written by the old code or before format 2 (no `format.yml`)"""
+    return not (Path(folder) / FORMAT_FILE).exists()
 
 
 # volumes
@@ -37,10 +55,10 @@ default_handler = ma.MultiHandler()
 @default_handler.loader("volumes", ext=VOL_EXTS)
 def load_volume(file):
     vol = tomio.read_volume(file, as_complex=True)
-    if np.issubdtype(vol.dtype, np.floating):
-        # PARITY: as the old reader (mutools.io): float values close to -1 -> NaN; complex data unchanged
+    if is_old_layout(Path(file).parent) and np.issubdtype(vol.dtype, np.floating):
+        # old outputs (mutools.io): float values close to -1 -> NaN; complex data unchanged
         # (a complex NaN comes back as -1+0j; magnitude 1 with phase pi has a real part of exactly -1)
-        vol[np.isclose(vol, NAN_AS)] = np.nan
+        vol[np.isclose(vol, OLD_NAN)] = np.nan
     return vol
 
 
@@ -48,9 +66,9 @@ def load_volume(file):
 def save_volume(file, vol):
     vol = tomio.asvolume(vol)
     if np.issubdtype(vol.dtype, np.inexact) and not np.all(np.isfinite(vol)):
-        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and ±inf) as -1
+        # ±inf written as NaN (as the old writer, which wrote all non-finite values as -1)
         vol = tomio.Volume(np.where(np.isfinite(vol), vol, np.nan), **vol.header)
-    tomio.write_volume(file, vol, nan_as=NAN_AS)
+    tomio.write_volume(file, vol)
 
 
 # info (yaml)
@@ -119,25 +137,25 @@ def invalid_name(protocol):
 def series_to_data(series_list, volumes=None, *, images=True, metadata="metadata"):
     """handler data for a list of DwiSeries (+ other volumes, e.g. maps)
 
-    images: write the images and their cause codes (False: table rows only, e.g. outputs storing derived maps)
+    images: write the images (4d, one volume per protocol) and their cause codes (False: table rows only, e.g.
+        outputs storing derived maps)
     """
     vols = {}
     rows = {}
     for series in series_list:
-        for i, (name, row) in enumerate(series.table.items()):
+        for name, row in series.table.items():
             if name in rows:
                 raise ValueError(f"Duplicate image name: {name}")
             row = {k: v for k, v in row.items() if k != "satmask"}  # old link field (codes replace it)
             rows[name] = {**series.params, **row, "protocol": series.name}
-            if images:
-                vols[name] = series.signal[..., i]
         if images:
+            vols[series.name] = series.signal
             vols[invalid_name(series.name)] = series.invalid
     for name, vol in (volumes or {}).items():
         if name in vols:
             raise ValueError(f"Volume name already used by a series: {name}")
         vols[name] = vol
-    data = {"volumes": vols, "info": {metadata: rows}}
+    data = {"volumes": vols, "info": {metadata: rows, **format_info()}}
     if images and series_list:
         data["labels"] = {"labels_invalid": iv.labels()}
     return data
@@ -146,21 +164,30 @@ def series_to_data(series_list, volumes=None, *, images=True, metadata="metadata
 def data_to_series(data, *, metadata="metadata"):
     """list of DwiSeries (order of first appearance) and the other volumes, from handler data
 
-    Rows whose image file is missing are skipped (e.g. outputs that only store derived maps).
+    Format 2: the 4d volume `<protocol>` holds the images of the protocol's rows; old outputs: one volume per
+    row. Rows without images are skipped (e.g. outputs that only store derived maps).
     """
     volumes = data.get("volumes", {})
     rows = data_rows(data, metadata=metadata)
 
     protocols = {}
     for name, row in rows.items():
-        if name in volumes:
-            protocols.setdefault(row["protocol"], []).append(name)
+        protocols.setdefault(row["protocol"], []).append(name)
 
     used = set()
     series_list = []
     for protocol, names in protocols.items():
-        images = [volumes[name] for name in names]
-        signal = tomio.Volume(np.stack(images, axis=-1), **images[0].header)
+        if protocol in volumes and np.ndim(volumes[protocol]) == 4:
+            signal = tomio.asvolume(volumes[protocol])
+            if signal.shape[3] != len(names):
+                raise ValueError(f"{protocol}: {signal.shape[3]} images for {len(names)} rows")
+            used.add(protocol)
+        else:
+            names = [name for name in names if name in volumes]  # old layout: one volume per image
+            if not names:
+                continue
+            images = [volumes[name] for name in names]
+            signal = tomio.Volume(np.stack(images, axis=-1), **images[0].header)
         table = NanoDB((name, {k: v for k, v in rows[name].items() if k != "protocol"}) for name in names)
         invalid = load_invalid(protocol, table, volumes, signal.shape)
         params = constant_fields(table.values())

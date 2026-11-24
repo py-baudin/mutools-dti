@@ -6,7 +6,15 @@ import tomio
 from .. import invalid as iv
 
 from .dicom import dicom_filter, dicom_loader
-from .handlers import data_rows, data_to_series, default_handler, invalid_name, load_invalid, series_to_data
+from .handlers import (
+    data_rows,
+    data_to_series,
+    default_handler,
+    format_info,
+    invalid_name,
+    load_invalid,
+    series_to_data,
+)
 
 # dicom filter for dwi
 dicom_filter_dwi = ma.machine(dicom_filter, output="stack_dwi")
@@ -128,7 +136,7 @@ def dti_tensorcalc(input, avg, testing, mask):
     # old layout: the input rows, unchanged
     return {
         "volumes": maps,
-        "info": {"metadata": input["info"]["metadata"]},
+        "info": {"metadata": input["info"]["metadata"], **format_info()},
         "labels": {"labels_invalid": iv.labels()},
     }
 
@@ -154,7 +162,7 @@ def dti_roi(data, labels, no_labels):
         labels = tomio.read_labels(labels)
     else:
         labels = auto_labels(ma.get_context().indices["roi_dti"], required=True)
-    return {"volumes": {"vol": vol, "roi": roi}, "labels": {"labels": labels}}
+    return {"volumes": {"vol": vol, "roi": roi}, "labels": {"labels": labels}, "info": format_info()}
 
 
 @ma.machine()
@@ -201,4 +209,8 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
         seed=seed,
         qc=QC,
     )
-    return {"volumes": maps, "info": {"metadata": data["info"]["metadata"]}}
+    return {
+        "volumes": maps,
+        "info": {"metadata": data["info"]["metadata"], **format_info()},
+        "labels": {"labels_invalid": iv.labels()},
+    }
