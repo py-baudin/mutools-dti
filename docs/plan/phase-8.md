@@ -258,8 +258,22 @@ Implementation steps (one commit each, `run_phase8.sh` snapshot and medians afte
 | 10-S6 | tm300 | 0.30297 | 1.305 | 1.0809 | 896.44 | 0 |
 | 10-S6 | tm400 | 0.31722 | 1.2584 | 1.0289 | 885.5 | 0 |
 
-  Open (user): the `not_positive` voxels (3 to 5 % of the foreground) could be fitted (the Levenberg-Marquardt
-  fit accepts a 0 signal; only the log-linear initial guess needs > 0, e.g. start from the other directions).
+- **Zero signals fitted (user, 2026-11-24)**: `tensor.fittable` (finite, ≥ 0, some signal > 0); the log-linear
+  initial guess floors the zeros at `LOG_FLOOR` = 1 % of the voxel's largest signal, Levenberg-Marquardt fits
+  the data with its zeros. Cause `not_positive` renamed `bad_signal` (negative, non-finite or zero in every
+  image). Test `test_tensor_calc_zero_signal`. `p8\11-zero` (tensor rerun on the `10-S6` DOFS) vs `p8\10-S6`:
+  codes unchanged outside the former `not_positive` voxels; of these (1382 / 708 / 644 / 728), 175 / 121 / 121
+  / 162 are now valid, 891 / 366 / 354 / 318 have a negative eigenvalue, 316 / 221 / 169 / 248 stay
+  `bad_signal` (water 0 in all 7 directions). The recovered valid voxels have an unusual FA (median 0.16 /
+  0.24 / 0.55 / 0.56 vs 0.26 / 0.29 / 0.30 / 0.32): a zero water direction mostly marks an unreliable voxel.
+  Medians: FA −0.0003 to +0.0003, MD +0.03 % to +0.1 %.
+
+| snapshot | protocol | FA | MD | RD | wmean | wmean NaN (in mask) |
+|---|---|---|---|---|---|---|
+| 11-zero | tm100 | 0.26363 | 1.4364 | 1.2324 | 1003.2 | 0 |
+| 11-zero | tm200 | 0.28495 | 1.3537 | 1.1397 | 933.31 | 0 |
+| 11-zero | tm300 | 0.30305 | 1.3056 | 1.0821 | 876.38 | 0 |
+| 11-zero | tm400 | 0.31749 | 1.2597 | 1.0304 | 866.44 | 0 |
 
 Draft (before the user choices):
 

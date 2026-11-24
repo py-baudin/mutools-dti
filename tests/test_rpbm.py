@@ -116,7 +116,7 @@ def test_pipeline_rpbm_and_roi():
     assert len(maps) == 20
     assert maps["RPBM_tau"].shape == shape and maps["RPBM_tau"].spacing == (2.0, 2.0, 9.0)
     assert not maps["valid_mask"][0, 0, 0] and np.isnan(maps["RPBM_tau"][0, 0, 0])
-    assert maps["RPBM_invalid"][0, 0, 0] == Cause.NOT_POSITIVE  # old tensor maps (no codes): non-finite RD
+    assert maps["RPBM_invalid"][0, 0, 0] == Cause.BAD_SIGNAL  # old tensor maps (no codes): non-finite RD
     again = pipeline.rpbm(tensor_maps, protocols, mask, dictionary=dic, seed=0)
     np.testing.assert_array_equal(maps["RPBM_zeta"], again["RPBM_zeta"])
     with pytest.raises(ValueError):

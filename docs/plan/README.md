@@ -85,7 +85,8 @@ commit; the commit message names the step.
 - Invalid-voxel flow D24 (user, 2026-11-24), steps in phase-8.md:
   - S1 data model (`invalid.py`, `DwiSeries.invalid`, handlers): done (2026-11-24), values unchanged
   - S2 parse, S3 denoise: done (2026-11-24); tensor mask ~ denoise foreground (−14k voxels), FA +0.002 on the common mask
-  - S4 DOFS, S5 tensor (B9), S6 RPBM: done (2026-11-24), one commit; + R2* filter NaN spread fixed; open: fit the `not_positive` voxels (water 0 in a direction)?
+  - S4 DOFS, S5 tensor (B9), S6 RPBM: done (2026-11-24), one commit; + R2* filter NaN spread fixed
+  - Zero signals fitted in the tensor (user): done (2026-11-24); 579 of 3462 voxels recovered, most others negative eigenvalue
   - S7 D14 NaN no longer -1: todo
 - Target `dwi` renamed `dti_parsed` (D2): todo
 - D18 on-disk format decided: todo

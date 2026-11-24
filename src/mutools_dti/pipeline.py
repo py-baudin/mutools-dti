@@ -238,7 +238,7 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
         negative, e.g. DOFS water maps); "otsu": also above the Otsu threshold of its positive voxels (images
         with a positive noise background, e.g. ParaVision magnitude images).
     Invalid voxels (D24): a voxel is fitted only if all its images are valid (`series.invalid`) and positive;
-    `<protocol>_invalid` holds the first cause of each voxel (images, then `not_positive`, `below_otsu`,
+    `<protocol>_invalid` holds the first cause of each voxel (images, then `bad_signal`, `below_otsu`,
     `negative_eigenvalue`); `_mask` = the fitted voxels; metrics NaN at every invalid voxel.
     Returns maps {name: volume}, names `<protocol>_<map>` (old names); `_lsq` maps with `return_lsq`.
     """
@@ -262,7 +262,7 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
         bmin = vols[series.bmin()]
         codes = iv.first_cause(series.invalid)
         with np.errstate(invalid="ignore"):
-            iv.flag(codes, ~np.all(np.stack(vols) > 0, axis=0), iv.Cause.NOT_POSITIVE)
+            iv.flag(codes, ~tensor.fittable(np.stack(vols)), iv.Cause.BAD_SIGNAL)
         if method == "otsu":
             threshold = tensor.otsu_threshold(bmin[codes == 0])
             iv.flag(codes, ~(bmin > threshold), iv.Cause.BELOW_OTSU)
@@ -354,7 +354,7 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
         if p + "_invalid" in tensor_maps:
             iv.inherit(codes, np.asarray(tensor_maps[p + "_invalid"]))
     finite_mask = np.all(np.isfinite(RD), axis=-1) & np.isfinite(D0)
-    iv.flag(codes, ~finite_mask, iv.Cause.NOT_POSITIVE)  # old tensor outputs (no codes): non-finite maps
+    iv.flag(codes, ~finite_mask, iv.Cause.BAD_SIGNAL)  # old tensor outputs (no codes): non-finite maps
     if qc:
         # RD decreasing, up to 1 step increasing by more than 1% of its median
         RDmed = np.nanmedian(RD, axis=-1)

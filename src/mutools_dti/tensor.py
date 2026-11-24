@@ -28,6 +28,16 @@ def fill_volume(values, mask):
     return arr
 
 
+LOG_FLOOR = 0.01  # zero signals in the log-linear initial guess: this fraction of the voxel's largest signal
+
+
+def fittable(S):
+    """voxels of a signal stack (N, ...) that can be fitted: finite, non-negative, some signal > 0"""
+    S = np.asarray(S)
+    with np.errstate(invalid="ignore"):
+        return np.all(np.isfinite(S) & (S >= 0), axis=0) & np.any(S > 0, axis=0)
+
+
 def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxiter=100):
     """Diffusion tensor fit ("B-matrix approach"), independent in each voxel.
 
@@ -39,7 +49,9 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
     Args:
         volumes: sequence of N diffusion-weighted volumes (same shape)
         bmatrices: (N, 6) b-matrices, row format
-        mask: voxels to fit (default: all); voxels with a non-positive signal are excluded
+        mask: voxels to fit (default: all); voxels with a negative or non-finite signal, or no positive signal,
+            are excluded. A zero signal is fitted (user, 2026-11-24): only the log-linear initial guess
+            replaces it by `LOG_FLOOR` times the voxel's largest signal.
         return_lsq: also return the log-linear estimates
         tol: a voxel stops when the relative decrease of its cost is below `tol`
         maxiter: maximum number of iterations
@@ -56,12 +68,13 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
 
     if mask is None:
         mask = True
-    mask = (np.asarray(mask) > 0) & np.all(S > 0, axis=0)
+    mask = (np.asarray(mask) > 0) & fittable(S)
     S = S[:, mask]
 
-    # log-linear least squares (initial guess)
+    # log-linear least squares (initial guess; zeros floored)
     B = np.block([[-bmat[:, :3], -2 * bmat[:, 3:], np.ones((ndir, 1))]])
-    alpha, *_ = np.linalg.lstsq(B, np.log(S), rcond=None)
+    floor = LOG_FLOOR * np.max(S, axis=0)
+    alpha, *_ = np.linalg.lstsq(B, np.log(np.maximum(S, floor)), rcond=None)
     D_lsq = alpha[:6]
     S0_lsq = np.exp(alpha[-1])
 

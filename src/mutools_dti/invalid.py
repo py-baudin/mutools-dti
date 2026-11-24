@@ -23,7 +23,7 @@ class Cause(enum.IntEnum):
     NO_DUALECHO = 5  # DOFS: no dual-echo water value for the echo pair
     CLIPPED = 6  # DOFS: water or fat value above the clipping limit
     WEIGHTS = 7  # DOFS: weighted mean of the pairs undefined
-    NOT_POSITIVE = 8  # tensor: signal not positive (log), no other cause
+    BAD_SIGNAL = 8  # tensor: signal negative, non-finite or zero in every image, no other cause
     BELOW_OTSU = 9  # tensor: b-min signal below the Otsu threshold (`--mask otsu`)
     NEGATIVE_EIGENVALUE = 10  # tensor: non-physical tensor
     RPBM_QC = 11  # RPBM `--QC`: radial diffusivity not decreasing with time
@@ -41,7 +41,7 @@ COLORS = {
     Cause.NO_DUALECHO: (0, 128, 255),
     Cause.CLIPPED: (255, 0, 255),
     Cause.WEIGHTS: (128, 0, 255),
-    Cause.NOT_POSITIVE: (0, 200, 200),
+    Cause.BAD_SIGNAL: (0, 200, 200),
     Cause.BELOW_OTSU: (120, 120, 0),
     Cause.NEGATIVE_EIGENVALUE: (255, 255, 0),
     Cause.RPBM_QC: (0, 160, 0),

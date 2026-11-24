@@ -52,7 +52,7 @@ def test_tensor_calc_mask():
     bmat = directions()
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 4).reshape(2, 2, 6)
     S = signal(np.full((2, 2), 100.0), D, bmat)
-    S[3, 1, 1] = 0  # non-positive signal: excluded
+    S[3, 1, 1] = -1  # negative signal: excluded
     mask = np.array([[True, False], [True, True]])
     S0, D_fit, resid = tensor.tensor_calc(S, bmat, mask=mask)
     assert S0[0, 1] == 0 and S0[1, 1] == 0
@@ -137,7 +137,7 @@ def test_pipeline_fit_tensor():
     bmat = directions()[:7]  # b=0 + 6 directions
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 6).reshape(2, 3, 1, 6)
     S = signal(np.full((2, 3, 1), 100.0), D, bmat)
-    S[:, 0, 0, 0] = 0  # b=0 not positive: not fitted
+    S[:, 0, 0, 0] = -1  # negative signal: not fitted
     rows, maps = {}, {}
     for tm in (200, 100):
         for idir in range(1, 8):
@@ -160,11 +160,27 @@ def test_pipeline_fit_tensor():
     assert tuple(out["p100_FA"].spacing) == (2, 2, 3)
     assert np.allclose(out["p100_tensor"][1:], D[1:], atol=1e-9)
     assert np.all(np.isnan(out["p100_tensor"][0, 0]))
-    assert out["p100_invalid"][0, 0, 0] == Cause.NOT_POSITIVE and not out["p100_valid_voxels"][0, 0, 0]
+    assert out["p100_invalid"][0, 0, 0] == Cause.BAD_SIGNAL and not out["p100_valid_voxels"][0, 0, 0]
+
+
+def test_tensor_calc_zero_signal():
+    """a zero signal is a value (user, 2026-11-24): fitted, only the initial guess floors it"""
+    bmat = directions()[:7]
+    D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 3)
+    S = signal(np.full(3, 100.0), D, bmat)
+    S[3, 1] = 0.0  # one direction of voxel 1
+    S[:, 2] = 0.0  # no signal at all: not fitted
+    S0, Dfit, resid = tensor.tensor_calc(S, bmat)
+    assert np.allclose(Dfit[0], D[0], atol=1e-9)
+    assert S0[1] > 0 and np.all(np.isfinite(Dfit[1])) and resid[1] > 0
+    assert S0[2] == 0 and np.all(Dfit[2] == 0)
+    assert tensor.fittable(S).tolist() == [True, True, False]
+    S[2, 0] = np.nan
+    assert not tensor.fittable(S)[0]
 
 
 def test_pipeline_fit_tensor_invalid():
-    """B9 / D24: voxels with an invalid or non-positive image (any direction) are not fitted, NaN metrics"""
+    """B9 / D24: voxels with an invalid or unusable image (any direction) are not fitted, NaN metrics"""
     import tomio
 
     from mutools_dti import pipeline
@@ -173,7 +189,8 @@ def test_pipeline_fit_tensor_invalid():
     bmat = directions()[:7]
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 1)[0]
     S = signal(np.full((4, 4, 1), 100.0), np.broadcast_to(D, (4, 4, 1, 6)), bmat)
-    S[3, 1, 2, 0] = 0  # non-b-min direction not positive (B9: was left in the mask with FA 1)
+    S[3, 1, 2, 0] = -5  # non-b-min direction negative (B9: was left in the mask with FA 1)
+    S[3, 0, 1, 0] = 0  # zero: fitted
     codes = np.zeros((4, 4, 1, 7), np.uint8)
     codes[2, 2, 0, 5] = Cause.SATURATED
     table = {
@@ -182,11 +199,13 @@ def test_pipeline_fit_tensor_invalid():
     }
     series = DwiSeries("p", tomio.Volume(np.moveaxis(S, 0, -1)), table, invalid=codes)
     out = pipeline.fit_tensor([series])
-    assert out["p_invalid"][1, 2, 0] == Cause.NOT_POSITIVE and out["p_invalid"][2, 2, 0] == Cause.SATURATED
-    assert np.count_nonzero(out["p_invalid"]) == 2 and out["p_mask"].sum() == 14
+    assert out["p_invalid"][1, 2, 0] == Cause.BAD_SIGNAL and out["p_invalid"][2, 2, 0] == Cause.SATURATED
+    assert out["p_mask"][0, 1, 0]
+    assert out["p_invalid"][0, 1, 0] in (0, Cause.NEGATIVE_EIGENVALUE)  # fitted (a zero can make it non-physical)
+    assert np.count_nonzero(out["p_invalid"][~out["p_mask"]]) == 2 and out["p_mask"].sum() == 14
     for name in ("FA", "MD", "RD", "e1"):
         assert np.isnan(out[f"p_{name}"][1, 2, 0]) and np.isnan(out[f"p_{name}"][2, 2, 0])
-    assert np.isfinite(out["p_FA"][out["p_mask"]]).all()
+    assert np.isfinite(out["p_FA"][out["p_invalid"] == 0]).all()
 
 
 def test_pipeline_fit_tensor_otsu():
