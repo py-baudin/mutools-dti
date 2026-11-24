@@ -1,4 +1,4 @@
-﻿"""Siemens AIM STE DWI (DICOM, dicomstack 2): magnitude x phase series, saturation masks.
+"""Siemens AIM STE DWI (DICOM, dicomstack 2): magnitude x phase series, saturation masks.
 
 One DwiSeries per mixing time (series description `aim_ep2d_diff_TM<mixtime>`), images
 `dwi_ste_tm<mixtime>_ro<readout>_idir<idir>`, rows sorted by (readout, idir). Saturated voxels: cause code

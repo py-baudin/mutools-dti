@@ -1,4 +1,4 @@
-﻿"""machines file handler (tomio) and DwiSeries <-> handler data.
+"""machines file handler (tomio) and DwiSeries <-> handler data.
 
 On-disk layout (D18): one 3d `.mha` per image (NaN written as -1), named by the table keys; `metadata.yml` =
 {image name: row fields}; per protocol, `<protocol>_invalid.mha`: 4d uint8 cause codes of its images (D24,
@@ -48,7 +48,7 @@ def load_volume(file):
 def save_volume(file, vol):
     vol = tomio.asvolume(vol)
     if np.issubdtype(vol.dtype, np.inexact) and not np.all(np.isfinite(vol)):
-        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and Â±inf) as -1
+        # PARITY: the old writer (mutools.io) wrote all non-finite values (NaN and ±inf) as -1
         vol = tomio.Volume(np.where(np.isfinite(vol), vol, np.nan), **vol.header)
     tomio.write_volume(file, vol, nan_as=NAN_AS)
 

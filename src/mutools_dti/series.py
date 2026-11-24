@@ -1,4 +1,4 @@
-﻿"""DwiSeries: the images of one diffusion protocol and their acquisition table."""
+"""DwiSeries: the images of one diffusion protocol and their acquisition table."""
 
 from __future__ import annotations
 
