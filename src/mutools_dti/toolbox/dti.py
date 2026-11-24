@@ -83,12 +83,22 @@ def dti_denoise(data, coeff):
 @ma.machine()
 @ma.input("input", ["dti_denoised", "dti_parsed"], handler=default_handler, default="dti_denoised")
 @ma.output("dti_registered", handler=default_handler)
-def dti_register(input):
-    """rigid in-plane registration onto the b-min image of the first readout and mixing time (tomio.elastix)"""
+@ma.parameter("preset", ma.Choice(["old", "rigid", "affine", "bspline"]), default="rigid", help="registration settings")
+@ma.parameter("config", ma.Path(), default=None, help="tomio.elastix settings file (replaces the preset)")
+@ma.parameter(
+    "shot",
+    default="protocol",
+    help="images sharing one transformation: protocol, none (each image), or a table field (e.g. idir: readouts)",
+)
+def dti_register(input, preset, config, shot):
+    """in-plane registration onto the b-min image of the first readout and mixing time (tomio.elastix)"""
     from .. import pipeline
 
     series_list, maps = data_to_series(input)
-    registered, warped, transforms, images, figures = pipeline.register(series_list, maps)
+    settings = str(config) if config else preset
+    registered, warped, transforms, images, figures = pipeline.register(
+        series_list, maps, config=settings, shot=None if shot in (None, "", "none") else shot
+    )
     out = series_to_data(registered, warped)
     out["info"]["transform"] = transforms
     out["images"] = images

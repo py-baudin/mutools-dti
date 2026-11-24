@@ -27,8 +27,17 @@ the rewrite reaches parity.
 - `dti-tensor --mask positive|otsu`: fitted voxels of the b-min image, `otsu` for images with a positive noise
   background (ParaVision magnitude); `tensor.otsu_threshold`; `pipeline.run(tensor_params=...)`.
 - `dti-roi` on `DwiSeries` (`pipeline.roi`).
-- `pipeline.run`: chains the stages with switches (`denoise`, `register` (not yet), `dofs`, `tensor`,
+- `pipeline.run`: chains the stages with switches (`denoise`, `register` (default on), `dofs`, `tensor`,
   `rpbm`); DOFS skipped for single-readout protocols (tensor then fitted on the first-readout magnitude).
+- `dti-register` on `DwiSeries` with `tomio.elastix` (`registration.py`, `pipeline.register`): in-plane, onto
+  the b-min image of the first readout and mixing time. New defaults: rigid, mutual information in a
+  foreground mask, one transformation per protocol estimated on the summed magnitudes (`--preset
+  old|rigid|affine|bspline`, `--shot protocol|none|<field>`, `--config FILE`; old behaviour: `--preset old
+  --shot none`). Complex images resampled as magnitude and phase (unreliable DW phase). Denoise maps warped
+  with their readout's b-min transformation; cause codes warped, voxels without data flagged `outside_fov`
+  (new cause 3, later causes renumbered).
+- `dti-regmaskSNR` on `DwiSeries` (`pipeline.snr_maps`): mean SNR map named `<protocol>_mSNR_b0_mean` (was
+  `mSNR_b0_tm<mixtime>`); `--input dti_registered|dti_denoised`.
 - Upstream target choice on the step programs: `dti-dofs --input dti_registered|dti_denoised|dti_parsed`,
   `dti-tensor --input dti_dofs|dti_registered|dti_denoised|dti_parsed`, `dti-rpbm --mask dti_denoised|dti_parsed`. Use
   `--branch` for a non-default chain (the output target does not record the choice).

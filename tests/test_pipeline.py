@@ -48,7 +48,7 @@ def test_run_switches(denoise, dofs):
         series_list, denoise=denoise, dofs=dofs, rpbm=True, rpbm_params={"dictionary": dic, "seed": 0}
     )
     # single readout: DOFS always skipped
-    assert set(out) == {"tensor", "rpbm"} | ({"denoise"} if denoise else set())
+    assert set(out) == {"register", "tensor", "rpbm"} | ({"denoise"} if denoise else set())
     tensor_maps = out["tensor"]
     assert list(tensor_maps)[0].startswith("p100_")
     fa = np.asarray(tensor_maps["p100_FA"])
@@ -61,7 +61,7 @@ def test_run_switches(denoise, dofs):
 def test_run_options():
     series_list = synthetic_series()
     out = pipeline.run(series_list, denoise=False, tensor=True)
-    assert set(out) == {"tensor"}
+    assert set(out) == {"register", "tensor"}
     with pytest.raises(ValueError):
         pipeline.run(series_list, tensor=False, rpbm=True)
 

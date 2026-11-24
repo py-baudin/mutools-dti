@@ -219,7 +219,7 @@ target `dwi`, renamed `dti_parsed` after parity (Phase 8).
   an `--input` parameter selecting its upstream target (`dwi`, `dti_denoised`, `dti_registered`, `dti_dofs`;
   default = today's input). Phase 1 checks how to do this in machines (parametrised input target, branch, or
   `variable` inputs); fallback: `dti-process` only for non-default chains.
-- Default for `register` is `False` until Phase 10 lands, then `True` (D20).
+- Default for `register`: `True` since Phase 10 (D20), settings: rigid (MI + foreground mask), one transformation per protocol (D26).
 
 ## 4. Parity method (scripts outside the repo, D19)
 
@@ -307,7 +307,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 | D17 | data model | `DwiSeries` per protocol (§3.1) |
 | D18 | on-disk format | today's per-image layout until parity; Phase 8 (user, 2026-11-24): format 2, images as one 4D volume per protocol + `<protocol>_invalid`, marked by `format.yml`; old layout still read |
 | D19 | parity scripts and baseline | outside the repo: `DATA_ROOT\parity\`, `DATA_ROOT\baseline\` |
-| D20 | `register` default | `False` until Phase 10, then `True` |
+| D20 | `register` default | `True` (Phase 10, 2026-11-24); settings D26 (phase-10.md) |
 | D21 | NanoDB | kept, as `DwiSeries.table` (order-preserving); not used across protocols |
 | D23 | names (user remark, 2026-11-23: name parsing will differ for Bruker data) | image names are opaque keys chosen by the reader (only the AIM reader knows `dwi_ste_tm..._ro.._idir..`); stages select on table fields only; links between files are explicit row fields in `metadata.yml`: `protocol` (rows → `DwiSeries`) and `satmask` (name of the saturation-mask file); derived names = protocol name + suffix built from fields. Legacy row fields kept unchanged until Phase 8 (incl. `bmatrix` in raw Siemens order); parity allows the two new keys |
 | D24 | invalid voxels (user, 2026-11-24) | general rule: invalid voxels get a mask as soon as they are known (the stage that detects them), and every later stage uses that mask so they do not corrupt its results (no sentinel values such as 0 or NaN standing for "missing") |

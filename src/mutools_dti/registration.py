@@ -17,22 +17,40 @@ CONFIG = {
     "interpolator": {"type": "linear", "mode": "nearest"},
 }
 
+# named settings (phase 10 comparison): stages after the rigid one start from its result
+_RIGID = {**CONFIG, "metric": "mi", "mask": "foreground"}
+PRESETS = {
+    "old": CONFIG,
+    "rigid": _RIGID,
+    "affine": [_RIGID, {**_RIGID, "transform": {"type": "affine", "axis": 2}}],
+    "bspline": [_RIGID, {**_RIGID, "transform": {"type": "bspline", "grid_spacing": 40, "axis": 2}}],
+}
+
 
 def register(fixed, moving, config=None):
     """register moving volumes onto a fixed volume
 
     fixed: 3d volume; moving: list of 3d volumes (complex data: the metric uses the magnitude)
+    config: tomio.elastix settings (dict, list of stages or file), or a `PRESETS` name; default: `CONFIG`
     Returns: registered volumes (tomio.Volume, fixed grid, 0 outside the moving image; see `resample`) and their
     serialized transformations (fixed -> moving).
     """
-    if not moving:
-        return [], []
     moving = list(moving)
-    _, transforms = elastix.register(
-        fixed, moving, CONFIG if config is None else config, return_transform=True, reset=True
-    )
-    transforms = [t.serialize() for t in transforms]
+    transforms = estimate(fixed, moving, config=config)
     return [resample(t, vol) for t, vol in zip(transforms, moving)], transforms
+
+
+def estimate(fixed, moving, config=None):
+    """serialized transformations (fixed -> moving) registering each moving volume onto the fixed one (see
+    `register`), without resampling"""
+    if not moving:
+        return []
+    if isinstance(config, str) and config in PRESETS:
+        config = PRESETS[config]
+    _, transforms = elastix.register(
+        fixed, list(moving), CONFIG if config is None else config, return_transform=True, reset=True
+    )
+    return [t.serialize() for t in transforms]
 
 
 def resample(transform, volume):

@@ -60,5 +60,68 @@ Each phase ends with: unit tests pass, the phase's parity check passes (or devia
   amount, and the estimated motion depends strongly on the config (0.3 to 1.1 mm): weakly determined.
   Readout spread is 20-50 % of the motion (old mutools: 32 %, fewer motion found). Candidate: mi + foreground
   mask (lowest spread of the tomio configs, best ncc DW, fastest). To check downstream (DOFS + tensor).
+- Non-rigid stages after the rigid candidate (2026-11-24, `p10\compare_subset.md`; subset: tm100 and tm400,
+  readouts 1-3, 41 moving images; MI + foreground mask in every stage; B-splines in-plane, `axis=2`; tomio
+  default bending with MI is 1, so `bs40` = `bs40_b1`):
+
+  | config | spread | motion | ncc b-min | ncc DW | ngf | time (s, 41 images) | folded |
+  |---|---|---|---|---|---|---|---|
+  | unregistered | | | 0.9396 | 0.9378 | 0.7730 | | |
+  | rigid (mi + fg) | 0.136 | 0.761 | 0.9503 | 0.9481 | 0.8007 | 41 | |
+  | + affine | 0.330 | 1.127 | 0.9555 | 0.9532 | 0.8042 | 52 | 0 |
+  | + B-spline 40 mm, bending 1 | 0.305 | 1.217 | 0.9591 | 0.9572 | 0.8117 | 563 | 0 |
+  | + B-spline 20 mm, bending 1 | 0.303 | 1.242 | 0.9597 | 0.9578 | 0.8129 | 1233 | 0 |
+  | + B-spline 20 mm, bending 10 | 0.280 | 1.054 | 0.9585 | 0.9558 | 0.8083 | 1205 | 0 |
+
+  Affine: half of the non-rigid NCC gain at ~1.3× the rigid time (eddy-current distortions are mostly affine
+  along phase encoding). B-spline: a further +0.004 NCC at 10-30× the time (~14-30 s per image: 40-80 min for
+  dataset 1). No folding. The readout spread doubles with the extra degrees of freedom; it is no longer a pure
+  precision measure (eddy currents decay along the readouts). The alignment scores compare DW images to the
+  b-min reference: a non-rigid stage can raise them by warping contrast differences. Decide downstream
+  (DOFS + tensor: fit residuals, FA/MD in the muscle).
+- Downstream (2026-11-24; `DATA_ROOT\parity\run_phase10.sh`, `compare_downstream.py`, `p10\downstream.md`;
+  register (preset) → DOFS → tensor, full dataset 1; muscle ROI of `work\roi_dti`, 7 muscles, ~10k voxels,
+  drawn on the reference image). Tensor residual useless (7 images, 7 unknowns: exact fit); instead: median
+  angle between principal eigenvectors of tm200-400 and tm100 (fibre direction independent of the mixing time).
+
+  | variant | angle tm200 / tm300 / tm400 (°) | FA IQR in muscle tm100 / tm300 | register time |
+  |---|---|---|---|
+  | none | 3.87 / 4.52 / 4.48 | 0.0364 / 0.0461 | |
+  | old settings | 3.76 / 4.78 / 3.98 | 0.0396 / 0.0491 | 3 min 14 s |
+  | rigid (mi + fg) | 3.83 / 4.39 / 4.17 | 0.0403 / 0.0575 | 3 min 10 s |
+  | + affine | 3.84 / 4.20 / 4.07 | 0.0408 / 0.0531 | 4 min 24 s |
+  | + B-spline 40 mm | 3.60 / 4.05 / 3.98 | 0.0410 / 0.0512 | 34 min |
+
+  Median FA/MD change < 1 % in every variant; valid fraction 99.1-99.8 % everywhere. Every registration
+  widens the within-muscle FA spread (+10-25 %) while the cross-protocol angle improves only slightly (B-spline
+  best, 0.3-0.5°). Reading: motion is sub-voxel and weakly determined (rigid comparison), and independent
+  per-image estimates on low-SNR DW images add jitter between the directions of one tensor. Idea: one
+  transformation per shot (protocol, direction) estimated on the readouts' sum (readouts share the motion),
+  applied to all readouts.
+- Grouped transformations (2026-11-24, `pipeline.register(shot=...)`, `dti-register --shot`): images of a
+  group share one transformation, estimated on their summed magnitude against the summed reference group
+  (not moved). Same downstream criteria (`p10\downstream.md`):
+
+  | variant | angle tm200 / tm300 / tm400 (°) | FA IQR tm100 / tm200 / tm300 / tm400 | register time |
+  |---|---|---|---|
+  | none | 3.87 / 4.52 / 4.48 | 0.0364 / 0.0421 / 0.0461 / 0.0460 | |
+  | rigid per image | 3.83 / 4.39 / 4.17 | 0.0403 / 0.0460 / 0.0575 / 0.0482 | 3 min 10 s |
+  | B-spline per image | 3.60 / 4.05 / 3.98 | 0.0410 / 0.0489 / 0.0512 / 0.0525 | 34 min |
+  | rigid per shot (`idir`) | 3.74 / 4.17 / 4.02 | 0.0364 / 0.0455 / 0.0503 / 0.0509 | 76 s |
+  | affine per shot | 3.74 / 4.23 / 4.10 | 0.0382 / 0.0463 / 0.0474 / 0.0502 | 142 s |
+  | **rigid per protocol** | 3.68 / 4.03 / 3.85 | 0.0364 / 0.0413 / 0.0435 / 0.0428 | 67 s |
+  | affine per protocol | 3.66 / 4.11 / 3.85 | 0.0364 / 0.0410 / 0.0435 / 0.0425 | 65 s |
+  | B-spline per protocol | 3.61 / 4.07 / 3.79 | 0.0364 / 0.0408 / 0.0444 / 0.0431 | 174 s |
+
+  One transformation per protocol is the only variant that lowers the within-muscle FA spread below no
+  registration, with the best or near-best angles. Affine and B-spline per protocol: no clear gain over rigid
+  (differences of the order of the run-to-run differences between variants). Reading: on this subject the
+  motion between directions of a protocol is below what the per-image or per-shot estimates resolve (they add
+  jitter); the motion that matters is between protocols (separate series, minutes apart).
+  Not checked: dataset 2 (no registration there, D13), other subjects with more motion.
+- D26 (user, 2026-11-24): defaults preset `rigid` (MI + foreground mask) and `shot="protocol"` (`dti-register`,
+  `pipeline.register`); `pipeline.run(register=True)` (D20). Old settings: `--preset old --shot none`. Affine,
+  B-spline and per-shot grouping stay available (`--preset`, `--shot idir`). Caveat: motion within a
+  protocol is not corrected.
 - MSE is not intensity-invariant: on a synthetic shift with the moving image scaled by 0.8, MSE finds a spurious
   1° rotation and +0.2 mm (unit test uses pure shifts). DW images vs the b-min reference: same bias expected.

@@ -63,7 +63,9 @@ def test_pipeline_register():
         "p200_ro01_other": series_list[0].image(0),  # unknown map: dropped
     }
 
-    registered, warped, transforms, images, figures = pipeline.register(series_list, maps, overviews=False)
+    registered, warped, transforms, images, figures = pipeline.register(
+        series_list, maps, config="old", shot=None, overviews=False
+    )
     assert pipeline.reference_image(series_list) == (p100, "p100_ro01_idir01")
     assert set(transforms) == {"p200_ro01_idir01", "p200_ro01_idir02", "p100_ro01_idir02", "p100_ro01_idir03"}
     assert np.allclose(translation(transforms["p100_ro01_idir02"]), [3.0, 0.0], atol=0.3)
@@ -106,7 +108,7 @@ def test_run_register():
     series_list = [make_series("p200", 200, [(-4.0, 2.0)]), make_series("p100", 100, [(3.0, 0.0)])]
     out = pipeline.run(series_list, denoise=False, register=True, dofs=False, tensor=False)
     assert set(out) == {"register"}
-    assert len(out["register"][2]) == 3
+    assert set(out["register"][2]) == {"p200_ro01_idir01", "p200_ro01_idir02"}  # per protocol: p100 not moved
 
 
 def test_resample_random_phase():
@@ -120,3 +122,35 @@ def test_resample_random_phase():
     assert np.iscomplexobj(reg) and not np.iscomplexobj(expected)
     assert np.allclose(np.abs(np.asarray(reg)), np.asarray(expected))
     assert np.allclose(translation(tr), [3.0, -2.0], atol=0.3)
+
+
+def test_register_per_shot():
+    """shot="idir": the readouts of one direction share one transformation; the reference shot is not moved"""
+    rng = np.random.default_rng(1)
+    images, rows = [], {}
+    for ro, scale in [(1, 1.0), (2, 0.6)]:
+        for idir, shift in [(1, (0.0, 0.0)), (2, (3.0, -2.0))]:
+            images.append(scale * phantom(shift) + rng.normal(0, 5, SHAPE))
+            rows[f"ro{ro}_idir{idir}"] = {"readout": ro, "idir": idir, "bvalue": 0.0 if idir == 1 else 500.0}
+    series = DwiSeries("p100", tomio.Volume(np.stack(images, axis=-1), spacing=SPACING), NanoDB(rows),
+                       params={"mixtime": 100})
+
+    registered, _, transforms, _, _ = pipeline.register([series], shot="idir", overviews=False)
+    assert set(transforms) == {"ro1_idir2", "ro2_idir2"}
+    assert transforms["ro1_idir2"] == transforms["ro2_idir2"]
+    assert np.allclose(translation(transforms["ro1_idir2"]), [3.0, -2.0], atol=0.3)
+    new = registered[0]
+    assert np.array_equal(new.image(2), series.image(2))  # reference shot (idir 1, readout 2) unchanged
+
+
+def test_register_per_protocol():
+    """shot="protocol": one transformation per protocol; the reference protocol is not moved"""
+    series_list = [make_series("p200", 200, [(3.0, -2.0)]), make_series("p100", 100, [(0.0, 0.0)])]
+    # p200: every image shifted by the same amount (protocol motion)
+    p200 = series_list[0]
+    shifted = np.stack([phantom((3.0, -2.0))] * 2, axis=-1)
+    series_list[0] = p200.with_signal(tomio.Volume(shifted, **p200.signal.header))
+    registered, _, transforms, _, _ = pipeline.register(series_list, shot="protocol", overviews=False)
+    assert set(transforms) == {"p200_ro01_idir01", "p200_ro01_idir02"}
+    assert np.allclose(translation(transforms["p200_ro01_idir01"]), [3.0, -2.0], atol=0.3)
+    assert np.array_equal(registered[1].signal, series_list[1].signal)

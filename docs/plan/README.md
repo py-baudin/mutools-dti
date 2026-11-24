@@ -9,7 +9,7 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-24)
-- Phase 10 in progress (2026-11-24): registration ported (old settings), rigid settings compared (candidate mi + foreground mask); next: non-rigid step (user), then downstream check. Comparison: `DATA_ROOT\parity\compare_registration.py`.
+- Phase 10 done (2026-11-24): registration on by default, rigid per protocol (D26), chosen downstream in the muscle ROI; next phase 10a. Scripts: `DATA_ROOT\parity\compare_registration.py`, `run_phase10.sh`, `compare_downstream.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
 
@@ -104,8 +104,9 @@ commit; the commit message names the step.
 - `registration.py`, `dti-register`: done (2026-11-24), old settings, D25 (`outside_fov` cause)
 - `dti-regmaskSNR` rewritten: done (2026-11-24), `pipeline.snr_maps`
 - Rigid settings compared (old ones may not be optimal, user): done (2026-11-24), candidate mi + foreground mask (downstream check pending)
-- Validation vs old registration; `register=True` default: todo
-- Non-rigid step after the best rigid one (user): todo
+- Downstream check (DOFS + tensor, muscle ROI): done (2026-11-24); per-image registration adds jitter; grouped transformations (`--shot`): rigid per protocol best
+- Non-rigid step after the best rigid one (user): done (2026-11-24), affine / B-spline per image and per protocol: no clear gain over rigid per protocol
+- Default settings and `register=True` (D20): done (2026-11-24), D26: preset `rigid`, `shot=protocol` (user)
 
 ## Phase 10a — [Rationalization and improvements](phase-10a.md)
 - Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: todo

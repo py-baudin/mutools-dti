@@ -79,16 +79,37 @@ def reference_image(series_list):
     return series, group.images[group.bmin()]
 
 
-def register(series_list, maps=None, config=None, overviews=True):
-    """rigid in-plane registration of every image onto the reference image (`reference_image`)
+def _shots(series, shot):
+    """lists of image positions sharing one transformation: one per image, per value of the field `shot`, or
+    all the images of the protocol ("protocol")"""
+    if shot is None:
+        return [[i] for i in range(len(series))]
+    if shot == "protocol":
+        return [list(range(len(series)))]
+    values = [row[shot] for row in series.table.values()]
+    return [[i for i, v in enumerate(values) if v == value] for value in dict.fromkeys(values)]
 
+
+def _magnitude_sum(series, positions):
+    """sum of the magnitudes of some images (3d volume, geometry of the series)"""
+    total = np.sum(np.abs(np.asarray(series.signal)[..., positions]), axis=-1)
+    return tomio.Volume(total, **series.image(positions[0]).header)
+
+
+def register(series_list, maps=None, config="rigid", shot="protocol", overviews=True):
+    """in-plane registration of every image onto the reference image (`reference_image`)
+
+    shot: None (one transformation per image), "protocol" (one per protocol), or a table field (e.g. "idir"):
+        the images of a protocol sharing its value (e.g. the readouts of one shot, which share the motion)
+        share one transformation, estimated on their summed magnitude against the summed magnitude of the
+        reference image's group (that group is not moved). Dataset 1: "protocol" is best (phase 10).
     Images are resampled on the reference grid (cubic spline), their cause codes by nearest neighbour; voxels
     mapped outside the moving image are flagged `outside_fov`. The per-readout maps of `denoise` found in `maps`
     (`<protocol>_ro<readout>_<map>`) follow the transformation of the readout's b-min image (the image they
     were computed from); other maps are dropped.
-    config: tomio.elastix settings (default: `registration.CONFIG`)
+    config: tomio.elastix settings or `registration.PRESETS` name (default: "rigid", MI + foreground mask; "old": the old settings `registration.CONFIG`)
     Returns: registered series (same tables), warped maps, transformations {image name: serialized} (none for
-    the reference image), overview images {name.png: PIL image} and profile figures {name.png: figure}.
+    the images not moved), overview images {name.png: PIL image} and profile figures {name.png: figure}.
     """
     from . import registration as rg
 
@@ -96,27 +117,34 @@ def register(series_list, maps=None, config=None, overviews=True):
     ref_series, ref_name = reference_image(series_list)
     ref = ref_series.image(ref_name)
     header = ref.header
+    ref_shot = next(s for s in _shots(ref_series, shot) if ref_series.index(ref_name) in s)
+    fixed = ref if shot is None else _magnitude_sum(ref_series, ref_shot)
     LOGGER.info("Registration reference: %s", ref_name)
 
     registered_list, warped, transforms, images, figures = [], {}, {}, {}, {}
     for series in series_list:
         names = series.images
-        moving = [i for i, name in enumerate(names) if not (series is ref_series and name == ref_name)]
-        LOGGER.info("Registering: %s (%d images)", series.name, len(moving))
-        vols, trans = rg.register(ref, [series.image(i) for i in moving], config=config)
+        shots = [s for s in _shots(series, shot) if not (series is ref_series and s == ref_shot)]
+        LOGGER.info("Registering: %s (%d images, %d transformations)", series.name, sum(map(len, shots)), len(shots))
+        moving_vols = [series.image(s[0]) if shot is None else _magnitude_sum(series, s) for s in shots]
+        trans = rg.estimate(fixed, moving_vols, config=config)
 
         shape = tuple(ref.shape) + (len(series),)
         signal = np.zeros(shape, dtype=series.signal.dtype)
         codes = iv.empty(shape)
-        for i, vol, tr in zip(moving, vols, trans):
-            signal[..., i] = vol
-            codes[..., i] = rg.warp(tr, series.invalid[..., i])
-            iv.flag(codes[..., i], ~rg.field_of_view(tr, series.image(i)), iv.Cause.OUTSIDE_FOV)
-            transforms[names[i]] = tr
+        moving = []
+        for positions, tr in zip(shots, trans):
+            for i in positions:
+                signal[..., i] = rg.resample(tr, series.image(i))
+                codes[..., i] = rg.warp(tr, series.invalid[..., i])
+                iv.flag(codes[..., i], ~rg.field_of_view(tr, series.image(i)), iv.Cause.OUTSIDE_FOV)
+                transforms[names[i]] = tr
+                moving.append(i)
         if series is ref_series:
-            index = series.index(ref_name)
-            signal[..., index] = ref
-            codes[..., index] = series.invalid[..., index]
+            for index in ref_shot:
+                signal[..., index] = series.image(index)
+                codes[..., index] = series.invalid[..., index]
+        moving.sort()
         new = dataclasses.replace(
             series, signal=tomio.Volume(signal, **header), invalid=tomio.Volume(codes, **header)
         )
@@ -519,7 +547,7 @@ def run(
     series_list,
     *,
     denoise=True,
-    register=False,
+    register=True,
     dofs=True,
     tensor=True,
     rpbm=False,
