@@ -140,7 +140,7 @@ def dti_dofs(input, parsed, method):
     for series in water:
         # codes of the water images (one channel per direction, `idir` order)
         maps[invalid_name(series.name)] = series.invalid
-    # old layout: table rows of the input (STE images), derived maps only
+    # metadata: table rows of the input STE images; volumes: derived maps only (no images)
     stes = [s.select(s.table.type == "STE") for s in series_list]
     out = series_to_data([s for s in stes if len(s)], maps, images=False)
     out["labels"] = {"labels_invalid": iv.labels()}
@@ -173,7 +173,7 @@ def dti_tensorcalc(input, avg, testing, mask):
     for series in water:
         print(f"Compute tensor for: {series.name}")
     maps = pipeline.fit_tensor(water, return_lsq=testing, mask=mask)
-    # old layout: the input rows, unchanged
+    # metadata: the input rows, unchanged
     return {
         "volumes": maps,
         "info": {"metadata": input["info"]["metadata"], **format_info()},

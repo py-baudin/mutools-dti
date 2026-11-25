@@ -4,7 +4,8 @@ Burakiewicz J, Hooijmans MT, Webb AG, Verschuuren JJGM, Niks EH, Kan HE. Improve
 skeletal muscle DTI using a magnitude-based dixon method. Magn Reson Med 2018; 79:152-159.
 
 Port of the old mutools_dti.dofs, used paths only (no chemical-shift B0 correction: `apply_b0_correction`
-was always False). Known issues kept until parity (overview §2) are marked `PARITY:`.
+was always False). Behaviours of the old code still kept are marked `PARITY:` (fwqpbo `r2_max`: phase 10b;
+pair weights, B6: DOFS weighted averaging step of phase 10a).
 """
 
 import numpy as np

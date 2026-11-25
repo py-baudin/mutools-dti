@@ -91,6 +91,7 @@ Check after each item:
 | 1 | C3 stale text: `first_readout` docstring, `registration` module docstring, `fatwater/dofs.py` header, "old layout" comments of `dti.py` | pipeline, registration, fatwater/dofs, toolbox/dti | identical |
 | 2 | C2 drop reading old outputs: `legacy_aim_fields`, `OLD_NAN`/`is_old_layout` in `load_volume`, `satmask` (field, `LINK_FIELDS`, `load_invalid` fallback, the `satmask` drop in `series_to_data`), `parsed` input of `dti-dofs`, optional invalid in `dofs_series`; handler docstring; tests of these paths removed | toolbox/handlers, toolbox/dti, pipeline | identical |
 | 3 | C4 `dualecho`: `np.zeros` maps instead of `0 * volume.real` (PARITY note removed) | fatwater/dualecho | identical (else: explain, outside-mask values only) |
+| 3b | C5 `inv_bmatrix`: `eigh` instead of `eig` (PARITY note removed) | bmatrix | identical images and maps; sign of `diffusion_direction` in the metadata may flip (`--extra-keys` or compare up to sign) |
 | 4 | C1 `pipeline.dofs` split: `_dofs_b0(first, codes, ...)` (twitch, foreground, b0 fit, b0 maps) and `_dofs_directions(series, ...)` (pairs, averaging, water series); `fit_tensor`: `mask` argument kept, local names `method`/`mask` untangled | pipeline | identical |
 | 5 | G2 `protocol_key(series)` (difftime, then mixtime; missing fields last) used by `dofs`, `fit_tensor`, `reference_image`, `rpbm_mask`, `roi`, `run`; `reference_group(series_list)` (first protocol, first readout: sub-series + b-min position) replaces the 4 copies; `dti_rpbm` uses `READOUT_NAME` instead of building the mask name | pipeline, toolbox/dti | identical (both datasets: same protocol order) |
 | 6 | G3 DOFS pairs: echo i = i-th readout of the direction in readout order; error if a pair index exceeds the number of readouts | pipeline | identical |
@@ -105,3 +106,12 @@ Then the DOFS weighted averaging step (B6, README).
 Not recommended: vectorizing DOFS over the directions (seed item: < 2 s of the 42 s, the rest is fwqpbo, phase
 10b); skipping LPCA patches in the background (the denoise foreground is ~95 % of the volume: no gain);
 float32 in LPCA (changes outputs for ~10 s).
+
+### Step 3: implementation
+
+- **C3 (2026-11-25)**: docstrings and comments only (`first_readout`: invalid codes kept, saturated voxels
+  excluded by `fit_tensor`; `registration` module docstring: default preset `rigid` (D26), `CONFIG` = preset
+  `old`; `fatwater/dofs.py` header: the two remaining `PARITY:` markers and where they are handled; `dti.py`:
+  "old layout" comments now say what the metadata holds). No code change: pytest only (85 passed), no chain
+  run. Left for their own items: `handlers.py` old-output text (C2), `dualecho` PARITY (C4), `bmatrix` PARITY
+  (C5), RPBM PARITY markers (E4/E5/D1 not done).

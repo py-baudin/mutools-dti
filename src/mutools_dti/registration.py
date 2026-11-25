@@ -1,9 +1,13 @@
-"""Rigid in-plane registration (tomio.elastix).
+"""In-plane registration (tomio.elastix).
 
-Settings of the old `dti_register` (mutools.registration.elastix): rigid transform about axis 2 (in-plane: one
-rotation, two translations), mean squares metric, Gaussian pyramid (5 levels), linear interpolation of the moving
-image (edge values outside); the other components are tomio's defaults (random coordinates sampler, seeded:
-deterministic; L-BFGS). Each moving image starts from the initial parameters (old `reset=True`).
+Default of the pipeline (`pipeline.register`, D26): preset `rigid`, rigid transform about axis 2 (in-plane: one
+rotation, two translations), mutual information metric restricted to a foreground mask, Gaussian pyramid
+(2 levels), linear interpolation of the moving image (edge values outside), one transformation per protocol
+(`shot`). The other components are tomio's defaults (random coordinates sampler, seeded: deterministic;
+L-BFGS). Each moving image starts from the initial parameters (`reset=True`).
+
+`CONFIG` (preset `old`, also used when `config` is None here): settings of the old `dti_register`
+(mutools.registration.elastix), same but mean squares metric, no mask, 5-level pyramid. Presets `affine` and `bspline` add a stage after the rigid one (phase 10 comparison).
 """
 
 import numpy as np

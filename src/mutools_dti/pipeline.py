@@ -521,7 +521,8 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
 def first_readout(series_list):
     """magnitude series of the first readout of each protocol (tensor input when DOFS is skipped)
 
-    One image per direction for AIM data (rows of the first readout kept). Saturated voxels are not excluded.
+    One image per direction for AIM data (rows of the first readout kept). The invalid codes are kept (saturated
+    voxels are excluded by `fit_tensor`, D24).
     """
     out = []
     for series in series_list:
