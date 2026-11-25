@@ -132,3 +132,9 @@ float32 in LPCA (changes outputs for ~10 s).
   whole-vector sign flips of `diffusion_direction` (subject 1: 84 of 168, subject 2: 6 of 42; checked with a
   sign-aware yaml walk), b-values identical. `diffusion_direction` is metadata only (the tensor fit uses the
   b-matrix).
+- **C1 (2026-11-25)**: `pipeline.dofs` = input checks, b0 exclusions applied to every protocol, assembly;
+  `_dofs_b0(first, codes, ...)` (twitch, foreground, b0 fit, b0 maps; returns `fit`, `foreground`, `fitmask`,
+  `unfitted`) and `_dofs_directions(series, codes, b0, ...)` (pairs, averaging, water series, per-direction
+  maps); pair names in `DOFS_PAIR_NAME`. Code order kept (`iv.flag`/`iv.inherit` only set unset codes: the
+  first protocol flagged twice is unchanged). `fit_tensor`: `method = mask` alias dropped, local voxel mask
+  named `fitted`. pytest 83 passed; chain `p10a-C1` vs `p10a-C5`: all targets identical, both subjects.
