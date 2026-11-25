@@ -17,8 +17,8 @@ def dual_echo(echo_times, volumes, model, mask=None, B0=3):
         raise NotImplementedError("dual_echo: only single-peak fat models without decay are ported")
 
     if mask is None:
-        mask = (volumes[0].real * 0 + 1).astype(bool)
-    mask = np.asarray(mask)
+        mask = np.ones(s1.shape, dtype=bool)
+    mask = np.asarray(mask, dtype=bool)
     mag1 = np.abs(s1[mask]) ** 2
     mag2 = np.abs(s2[mask]) ** 2
 
@@ -33,9 +33,8 @@ def dual_echo(echo_times, volumes, model, mask=None, B0=3):
     W1 = 0.5 * (d1**0.5 + d2**0.5)
     W2 = 0.5 * (d1**0.5 - d2**0.5)
 
-    # PARITY: maps built as `0 * volume.real` (NaN of the input kept outside the mask)
-    amap = 0 * volumes[0].real
-    bmap = 0 * volumes[0].real
+    amap = np.zeros(s1.shape, dtype=s1.real.dtype)
+    bmap = np.zeros(s1.shape, dtype=s1.real.dtype)
     amap[mask] = W1
     bmap[mask] = W2
     return amap, bmap

@@ -122,3 +122,7 @@ float32 in LPCA (changes outputs for ~10 s).
   `<protocol>_invalid` required. Tests: 3 old-output tests removed, 1 refusal test added (83 passed). Chain
   `p10a-C2` vs `ref10a`: all targets identical, both subjects. The AIM row field `dicom saturated voxels`
   (info only) stays.
+- **C4 (2026-11-25)**: `dual_echo` maps start as `np.zeros` (input real dtype) instead of `0 * volume.real`;
+  default mask `np.ones`. Outside the mask the maps now hold 0 instead of the input NaN: `dofs.dofs` reads
+  them under the mask only. pytest 83 passed; chain `p10a-C4` vs `p10a-C2`: all targets identical, both
+  subjects.
