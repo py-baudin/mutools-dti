@@ -115,3 +115,10 @@ float32 in LPCA (changes outputs for ~10 s).
   "old layout" comments now say what the metadata holds). No code change: pytest only (85 passed), no chain
   run. Left for their own items: `handlers.py` old-output text (C2), `dualecho` PARITY (C4), `bmatrix` PARITY
   (C5), RPBM PARITY markers (E4/E5/D1 not done).
+- **C2 (2026-11-25)**: old outputs no longer read. `handlers`: `OLD_NAN`/`is_old_layout` (-1 decoding),
+  per-image volume branch, `satmask` link field (`LINK_FIELDS`, `load_invalid` fallback, drop in
+  `series_to_data`), `legacy_aim_fields` removed; `data_rows` raises on a folder without `format.yml` or rows
+  without `protocol` (message: re-run the programs). `dti-dofs`: `parsed` input removed. `dofs_series`:
+  `<protocol>_invalid` required. Tests: 3 old-output tests removed, 1 refusal test added (83 passed). Chain
+  `p10a-C2` vs `ref10a`: all targets identical, both subjects. The AIM row field `dicom saturated voxels`
+  (info only) stays.

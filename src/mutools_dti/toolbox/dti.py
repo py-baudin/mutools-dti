@@ -12,7 +12,6 @@ from .handlers import (
     default_handler,
     format_info,
     invalid_name,
-    load_invalid,
     series_to_data,
 )
 
@@ -122,20 +121,13 @@ def dti_regmaskSNR(input):
 @ma.input(
     "input", ["dti_registered", "dti_denoised", "dti_parsed"], handler=default_handler, default="dti_registered"
 )
-@ma.input("parsed", "dti_parsed", handler=default_handler)
 @ma.output("dti_dofs", handler=default_handler)
 @ma.parameter("method", ma.Choice(["fwqpbo"]), default="fwqpbo", help="b0 fat/water separation method")
-def dti_dofs(input, parsed, method):
+def dti_dofs(input, method):
     """Dixon olefinic fat suppression"""
     from .. import pipeline
 
     series_list, _ = data_to_series(input)
-    for series in series_list:
-        if invalid_name(series.name) not in input["volumes"]:
-            # old `dti_denoised` outputs: the saturation masks are in `dti_parsed`
-            codes = load_invalid(series.name, series.table, parsed["volumes"], series.signal.shape)
-            if codes is not None:
-                series.invalid = tomio.Volume(codes, **series.signal.header)
     water, maps = pipeline.dofs(series_list, method=method)
     for series in water:
         # codes of the water images (one channel per direction, `idir` order)

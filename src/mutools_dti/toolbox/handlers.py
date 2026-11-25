@@ -7,15 +7,14 @@ On-disk layout, format 2 (phase 8: D18, D14), marked by `format.yml`:
     metadata.yml            {image name: row fields}, rows of a protocol in channel order
     other maps              one volume per map
     NaN written as NaN.
-Old outputs (no `format.yml`): one 3d volume per image, named by its row key, NaN written as -1 (decoded on
-load), saturation masks named by the rows' `satmask` fields (read as code `saturated`).
+Folders without `format.yml` (old mutools-dti outputs, outputs written before phase 8) are not read: re-run
+the programs.
 Links between files are explicit row fields (D23), file names are never parsed (derived names: protocol
 name + suffix):
     protocol: name of the DwiSeries the image belongs to
 Protocol params are stored in every row; on load they are the fields constant over a protocol's rows.
 """
 
-import logging
 from pathlib import Path
 
 import machines as ma
@@ -28,13 +27,10 @@ from .. import invalid as iv
 from ..catalog import NanoDB
 from ..series import DwiSeries
 
-LOGGER = logging.getLogger(__name__)
-
 VOL_EXTS = [".mha", ".mhd", ".nii", ".nii.gz"]
-OLD_NAN = -1  # NaN code of the old outputs (D14)
 FORMAT = 2
 FORMAT_FILE = "format.yml"
-LINK_FIELDS = ("protocol", "satmask")
+LINK_FIELDS = ("protocol",)
 
 default_handler = ma.MultiHandler()
 
@@ -44,22 +40,12 @@ def format_info():
     return {"format": {"mutools_dti_format": FORMAT}}
 
 
-def is_old_layout(folder):
-    """True for a folder written by the old code or before format 2 (no `format.yml`)"""
-    return not (Path(folder) / FORMAT_FILE).exists()
-
-
 # volumes
 
 
 @default_handler.loader("volumes", ext=VOL_EXTS)
 def load_volume(file):
-    vol = tomio.read_volume(file, as_complex=True)
-    if is_old_layout(Path(file).parent) and np.issubdtype(vol.dtype, np.floating):
-        # old outputs (mutools.io): float values close to -1 -> NaN; complex data unchanged
-        # (a complex NaN comes back as -1+0j; magnitude 1 with phase pi has a real part of exactly -1)
-        vol[np.isclose(vol, OLD_NAN)] = np.nan
-    return vol
+    return tomio.read_volume(file, as_complex=True)
 
 
 @default_handler.saver("volumes", ext=".mha")
@@ -146,7 +132,6 @@ def series_to_data(series_list, volumes=None, *, images=True, metadata="metadata
         for name, row in series.table.items():
             if name in rows:
                 raise ValueError(f"Duplicate image name: {name}")
-            row = {k: v for k, v in row.items() if k != "satmask"}  # old link field (codes replace it)
             rows[name] = {**series.params, **row, "protocol": series.name}
         if images:
             vols[series.name] = series.signal
@@ -164,8 +149,8 @@ def series_to_data(series_list, volumes=None, *, images=True, metadata="metadata
 def data_to_series(data, *, metadata="metadata"):
     """list of DwiSeries (order of first appearance) and the other volumes, from handler data
 
-    Format 2: the 4d volume `<protocol>` holds the images of the protocol's rows; old outputs: one volume per
-    row. Rows without images are skipped (e.g. outputs that only store derived maps).
+    The 4d volume `<protocol>` holds the images of the protocol's rows, `<protocol>_invalid` their cause codes
+    (all valid if absent). Protocols without images are skipped (e.g. outputs that only store derived maps).
     """
     volumes = data.get("volumes", {})
     rows = data_rows(data, metadata=metadata)
@@ -177,42 +162,21 @@ def data_to_series(data, *, metadata="metadata"):
     used = set()
     series_list = []
     for protocol, names in protocols.items():
-        if protocol in volumes and np.ndim(volumes[protocol]) == 4:
-            signal = tomio.asvolume(volumes[protocol])
-            if signal.shape[3] != len(names):
-                raise ValueError(f"{protocol}: {signal.shape[3]} images for {len(names)} rows")
-            used.add(protocol)
-        else:
-            names = [name for name in names if name in volumes]  # old layout: one volume per image
-            if not names:
-                continue
-            images = [volumes[name] for name in names]
-            signal = tomio.Volume(np.stack(images, axis=-1), **images[0].header)
+        if protocol not in volumes:
+            continue
+        signal = tomio.asvolume(volumes[protocol])
+        if signal.ndim != 4 or signal.shape[3] != len(names):
+            raise ValueError(f"{protocol}: volume of shape {signal.shape} for {len(names)} rows")
         table = NanoDB((name, {k: v for k, v in rows[name].items() if k != "protocol"}) for name in names)
-        invalid = load_invalid(protocol, table, volumes, signal.shape)
+        invalid = volumes.get(invalid_name(protocol))
+        if invalid is not None:
+            invalid = np.asarray(invalid).astype(iv.DTYPE)
         params = constant_fields(table.values())
         series_list.append(DwiSeries(protocol, signal, table, params=params, invalid=invalid))
-        used |= set(names) | {invalid_name(protocol)}
-        used |= {row["satmask"] for row in table.values() if row.get("satmask")}
+        used |= {protocol, invalid_name(protocol)}
 
     others = {name: volumes[name] for name in volumes if name not in used}
     return series_list, others
-
-
-def load_invalid(protocol, table, volumes, shape):
-    """4d cause codes of a protocol: `<protocol>_invalid`, else (old outputs) the saturation masks named by the
-    rows' `satmask` fields (code `saturated`); None if neither is found"""
-    name = invalid_name(protocol)
-    if name in volumes:
-        return np.asarray(volumes[name]).astype(iv.DTYPE)
-    names = [row.get("satmask") for row in table.values()]
-    if not any(n in volumes for n in names if n):
-        return None
-    codes = iv.empty(shape)
-    for i, n in enumerate(names):
-        if n and n in volumes:
-            iv.flag(codes[..., i], np.asarray(volumes[n]) > 0, iv.Cause.SATURATED)
-    return codes
 
 
 def constant_fields(rows):
@@ -221,24 +185,11 @@ def constant_fields(rows):
 
 
 def data_rows(data, *, metadata="metadata"):
-    """{image name: row} of handler data, with the link fields (old AIM metadata completed)"""
+    """{image name: row} of handler data (format 2: rows with a `protocol` field)"""
+    if "format" not in data.get("info", {}):
+        raise ValueError(f"No `{FORMAT_FILE}`: old output folder (not readable anymore), re-run the programs")
     rows = dict(data["info"][metadata])
-    if any("protocol" not in row for row in rows.values()):
-        rows = legacy_aim_fields(rows)
+    missing = [name for name, row in rows.items() if "protocol" not in row]
+    if missing:
+        raise ValueError(f"Rows without a `protocol` field: {missing[:3]}")
     return rows
-
-
-def legacy_aim_fields(rows):
-    """PARITY (D23): add `protocol` and `satmask` to the rows of metadata written by the old mutools-dti
-    (Siemens AIM STE, names `dwi_ste_tm..._ro.._idir..`, masks `saturation_mask_tm...`).
-    The only place where AIM name rules are used on load; deleted once the old outputs are not read anymore.
-    """
-    LOGGER.info("metadata without `protocol` fields: old AIM layout assumed")
-    new = {}
-    for name, row in rows.items():
-        row = dict(row)
-        row.setdefault("protocol", f"dwi_ste_tm{row['mixtime']:03.0f}")
-        if row.get("dicom saturated voxels"):
-            row.setdefault("satmask", name.replace("dwi_ste", "saturation_mask", 1))
-        new[name] = row
-    return new

@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import tomio
 import yaml
 
@@ -76,21 +77,6 @@ def test_handler_roundtrip(tmp_path):
     assert loaded["labels"]["labels_invalid"][int(iv.Cause.SATURATED)] == "saturated"
 
 
-def test_handler_old_satmask(tmp_path):
-    # old outputs: per-image saturation masks named by the rows' `satmask` fields -> code `saturated`
-    s1 = make_series("protoA", 100)
-    data = handlers.series_to_data([s1])
-    del data["volumes"]["protoA_invalid"]
-    mask = np.zeros((4, 5, 2), bool)
-    mask[2, 3, 1] = True
-    data["volumes"]["old_mask"] = tomio.Volume(mask, **GEOM)
-    data["info"]["metadata"]["protoA_img1"]["satmask"] = "old_mask"
-    (series,), others = handlers.data_to_series(roundtrip(tmp_path, data))
-    assert not others
-    assert series.invalid[2, 3, 1, 1] == iv.Cause.SATURATED and np.count_nonzero(series.invalid) == 1
-    assert "satmask" not in handlers.series_to_data([series])["info"]["metadata"]["protoA_img1"]
-
-
 def test_handler_no_codes(tmp_path):
     s1 = make_series("protoA", 100)
     data = handlers.series_to_data([s1])
@@ -108,28 +94,16 @@ def test_handler_missing_images(tmp_path):
     assert series == [] and list(others) == ["protoA_map"]
 
 
-def test_legacy_aim_fields():
-    rows = {
-        "dwi_ste_tm100_ro01_idir01": {"mixtime": 100, "dicom saturated voxels": 3},
-        "dwi_ste_tm100_ro01_idir02": {"mixtime": 100, "dicom saturated voxels": 0},
-    }
-    new = handlers.legacy_aim_fields(rows)
-    assert new["dwi_ste_tm100_ro01_idir01"]["protocol"] == "dwi_ste_tm100"
-    assert new["dwi_ste_tm100_ro01_idir01"]["satmask"] == "saturation_mask_tm100_ro01_idir01"
-    assert "satmask" not in new["dwi_ste_tm100_ro01_idir02"]
-    assert "protocol" not in rows["dwi_ste_tm100_ro01_idir01"]  # input unchanged
-
-
-def test_handler_old_layout(tmp_path):
-    # old outputs: one volume per image (row key), NaN written as -1, no format.yml
-    signal = np.arange(24, dtype=float).reshape(2, 3, 4) + 1
-    meta = {"old_ro01_idir01": {"mixtime": 100, "protocol": "p100"}, "old_ro01_idir02": {"mixtime": 100, "protocol": "p100"}}
-    tomio.write_volume(tmp_path / "old_ro01_idir01.mha", tomio.Volume(signal, **GEOM))
-    signal2 = signal.copy()
-    signal2[0, 0, 0] = -1  # old NaN code
-    tomio.write_volume(tmp_path / "old_ro01_idir02.mha", tomio.Volume(signal2, **GEOM))
-    (tmp_path / "metadata.yml").write_text(yaml.safe_dump(meta))
-    assert handlers.is_old_layout(tmp_path)
-    (series,), others = handlers.data_to_series(handlers.default_handler.load(None, tmp_path))
-    assert series.name == "p100" and series.images == list(meta) and series.signal.shape == (2, 3, 4, 2)
-    assert np.isnan(series.signal[0, 0, 0, 1]) and series.signal[0, 0, 0, 0] == 1 and not others
+def test_handler_old_folder_refused(tmp_path):
+    # folders without format.yml (old outputs) are not read
+    s1 = make_series("protoA", 100)
+    handlers.default_handler.save(None, tmp_path, handlers.series_to_data([s1]))
+    (tmp_path / "format.yml").unlink()
+    data = handlers.default_handler.load(None, tmp_path)
+    with pytest.raises(ValueError, match="format.yml"):
+        handlers.data_to_series(data)
+    # rows without a `protocol` field
+    data = handlers.series_to_data([s1])
+    del data["info"]["metadata"]["protoA_img1"]["protocol"]
+    with pytest.raises(ValueError, match="protocol"):
+        handlers.data_rows(data)

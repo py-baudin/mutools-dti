@@ -146,6 +146,7 @@ def test_pipeline_fit_tensor():
                 row["bvalue"] = float(np.trace(bmatrix.to_matrix(bmat[idir - 1], "rows")))
                 rows[f"p{tm}_ro{ro}_idir{idir}"] = {**row, "bmatrix": list(bmatrix.rows_to_siemens(bmat[idir - 1]))}
             maps[f"p{tm}_idir{idir:02d}_wmap_weighted_mean"] = tomio.Volume(S[idir - 1], spacing=(2, 2, 3))
+        maps[f"p{tm}_invalid"] = np.zeros((2, 3, 1, 7), np.uint8)
 
     water = pipeline.dofs_series(rows, maps)
     assert [s.name for s in water] == ["p200", "p100"]

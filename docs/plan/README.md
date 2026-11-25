@@ -112,7 +112,7 @@ commit; the commit message names the step.
 - Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: done (2026-11-25), reference `ref10a`; all items except RPBM (E4, E5, D1)
 - Accepted items implemented (one commit each, before/after checks; plan in phase-10a.md step 2):
   - C3 stale text: done (2026-11-25), text only
-  - C2 drop reading old outputs: todo
+  - C2 drop reading old outputs: done (2026-11-25), identical; folders without `format.yml` refused
   - C4 dualecho zeros: todo
   - C5 `inv_bmatrix` `eigh`: todo
   - C1 split `pipeline.dofs`, `fit_tensor` names: todo

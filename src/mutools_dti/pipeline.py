@@ -341,8 +341,8 @@ def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
     """water series from stored DOFS maps (inverse of the naming in `dofs`).
 
     rows: {image name: row} of the DOFS input (all readouts and directions), with `protocol` fields
-    maps: {name: volume} holding the `<protocol>_idir<idir><suffix>` maps, and `<protocol>_invalid` (codes of
-        the directions, `idir` order) when written (D24; older outputs: all valid)
+    maps: {name: volume} holding the `<protocol>_idir<idir><suffix>` maps and `<protocol>_invalid` (codes of
+        the directions, `idir` order, D24)
     Returns one series per protocol (STE rows only): one image per direction, rows = first-readout rows
     named `<protocol>_idir<idir>` (as `dofs` returns).
     """
@@ -358,8 +358,8 @@ def dofs_series(rows, maps, suffix="_wmap_weighted_mean"):
         if not vols:
             continue
         signal = tomio.Volume(np.stack(vols, axis=-1), **vols[0].header)
-        params = constant_fields(table.values(), exclude=("protocol", "satmask"))
-        invalid = maps.get(f"{protocol}_invalid")
+        params = constant_fields(table.values(), exclude=("protocol",))
+        invalid = maps[f"{protocol}_invalid"]
         water_list.append(DwiSeries(protocol, signal, table, params=params, invalid=invalid))
     return water_list
 
