@@ -117,7 +117,7 @@ commit; the commit message names the step.
   - C5 `inv_bmatrix` `eigh`: done (2026-11-25), identical except the sign of some `diffusion_direction`
   - C1 split `pipeline.dofs`, `fit_tensor` names: done (2026-11-25), identical
   - G2 protocol order, `reference_group`: done (2026-11-25), identical
-  - G3 DOFS pairs by readout order: todo
+  - G3 DOFS pairs by readout order: done (2026-11-25), identical
   - G1 protocol params from the readers (AIM field strength from `ImagingFrequency`, user): todo
   - E3 registration resample (phasor as two real volumes): todo
   - E2 LPCA patches chunked + threads: todo

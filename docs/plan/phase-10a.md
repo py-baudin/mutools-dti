@@ -146,3 +146,8 @@ float32 in LPCA (changes outputs for ~10 s).
   difftime; mouse: scan21/23/22 by difftime, as with mixtime-missing-as-0 before). New test
   `test_protocol_key_and_reference_group` (84 passed); chain `p10a-G2` vs `p10a-C1`: all targets identical,
   both subjects.
+- **G3 (2026-11-25)**: DOFS echo i = i-th readout in readout order (stable sort), in `_dofs_directions` (images
+  and pair codes) and in `_dofs_b0` (b-min images); before: `readouts.index(echo + 1)` (readouts numbered
+  from 1; a missing echo silently skipped). A pair index beyond the number of readouts raises an error. New
+  test `test_dofs_readout_order` (readouts 10..60, rows reversed: same maps and water series; 4 readouts:
+  error; fails on the old code); 85 passed. Chain `p10a-G3` vs `p10a-G2`: all targets identical, both subjects.

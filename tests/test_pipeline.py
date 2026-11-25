@@ -110,6 +110,40 @@ def test_dofs_invalid(monkeypatch):
     assert w200.invalid[6, 6, 2, 2] == 0  # other pairs left: direction valid
 
 
+def test_dofs_readout_order(monkeypatch):
+    """G3: echo i = i-th readout in readout order (any numbering, any row order); too few readouts: error"""
+    from mutools_dti.fatwater import dofs as fw
+
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+        # depends on the echo order: weighted sum of the echoes
+        wmap = sum((k + 1) * np.nan_to_num(np.abs(v)) for k, v in enumerate(volumes)) / 50
+        shape = volumes[0].shape
+        return {"wmap": wmap, "fmap": 0.1 * wmap, "mask": mask, "b0map": np.zeros(shape),
+                "r2star": np.full(shape, 30.0), "r2star_unfiltered": np.full(shape, 30.0),
+                "resids": np.zeros(shape)}
+
+    monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
+    ref_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6), shape=(8, 8, 2))
+    # same images, readouts numbered 10..60, rows in reverse order
+    new_list = []
+    for s in ref_list:
+        names = s.images[::-1]
+        rows = {n: {**s.table[n], "readout": 10 * s.table[n]["readout"]} for n in names}
+        signal = tomio.Volume(np.asarray(s.signal)[..., [s.index(n) for n in names]], **s.signal.header)
+        new_list.append(DwiSeries(s.name, signal, NanoDB(rows), params=dict(s.params)))
+    ref_water, ref_maps = pipeline.dofs(ref_list)
+    new_water, new_maps = pipeline.dofs(new_list)
+    assert set(ref_maps) == set(new_maps)
+    for name in ref_maps:
+        np.testing.assert_array_equal(np.asarray(new_maps[name]), np.asarray(ref_maps[name]), err_msg=name)
+    for ref, new in zip(ref_water, new_water):
+        np.testing.assert_array_equal(np.asarray(new.signal), np.asarray(ref.signal))
+        assert [row["readout"] for row in new.table.values()] == [10] * len(new)
+
+    with pytest.raises(ValueError, match="readouts"):
+        pipeline.dofs(synthetic_series(readouts=(1, 2, 3, 4), shape=(8, 8, 2)))
+
+
 def test_first_readout_and_rpbm_mask():
     series_list = synthetic_series(readouts=(2, 1))
     water = pipeline.first_readout(series_list)

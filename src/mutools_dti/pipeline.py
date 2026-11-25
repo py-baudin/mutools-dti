@@ -231,8 +231,9 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     """Dixon olefinic fat suppression of multi-readout STE series.
 
     B0 and R2* maps from the b-min images of the first protocol (`protocol_key`); then, for each
-    protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Image i of a
-    direction is the readout (echo) i (rows sorted by readout). All protocols must share one grid.
+    protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Echo i (index
+    in `echo_times` and `pairs`) is the i-th readout in readout order, whatever the readout numbers; a pair
+    index beyond the number of readouts is an error. All protocols must share one grid.
 
     Invalid voxels (D24): twitches (b-min readouts of the first protocol: `|v| < 0.65 median` over the
     readouts) and the DOFS foreground mask are flagged; the b0 fit skips the invalid echoes (NaN) and fits the
@@ -281,7 +282,9 @@ def _dofs_b0(first, codes, echo_times, field_strength, method):
     LOGGER.info("Fat/water separation (b0): %s", name)
     signal = np.asarray(first.signal)
     bmin = min(first.table.unique("bvalue"))
-    bmin_pos = [i for i, row in enumerate(first.table.values()) if row["bvalue"] == bmin]
+    rows = list(first.table.values())
+    # echo i = i-th b-min readout in readout order
+    bmin_pos = sorted((i for i, row in enumerate(rows) if row["bvalue"] == bmin), key=lambda i: rows[i]["readout"])
     # copies: the NaNs below are for the b0 maps only, not the per-direction DOFS (B4)
     bminvols = [np.array(signal[..., i]) for i in bmin_pos]
     foreground = fw.foreground_mask(bminvols)
@@ -338,18 +341,20 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
     spacing = np.array(series.signal.spacing)
     maps, rows, wmeans, dir_codes = {}, {}, [], []
     for idir, group in series.groupby("idir"):
-        positions = [series.index(image) for image in group.images]
+        # echo i = i-th readout of the direction in readout order
+        readouts = [row["readout"] for row in group.table.values()]
+        positions = [series.index(group.images[k]) for k in np.argsort(readouts, kind="stable")]
+        if max(max(pair) for pair in pairs) >= len(positions):
+            raise ValueError(f"DOFS: echo pairs {pairs} need more readouts than {len(positions)} ({series.name})")
         vols = [signal[..., i] for i in positions]
         bvalue = min(group.table.unique("bvalue"))
-        readouts = [row["readout"] for row in group.table.values()]
 
         wmaps, pair_codes = [], []
         for p, pair in enumerate(pairs):
             wmap, fmap = fw.dofs(echo_times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength)
             ffmap = fw.make_ffmap(wmap, fmap, b0["fitmask"])  # foreground mask (B2)
             # invalid echoes of the pair, then clipping (outliers, "binning issues")
-            echoes = [positions[readouts.index(echo + 1)] for echo in pair if echo + 1 in readouts]
-            pcode = iv.first_cause(codes[..., echoes])
+            pcode = iv.first_cause(codes[..., [positions[echo] for echo in pair]])
             iv.flag(pcode, (wmap > DOFS_CLIP) | (fmap > DOFS_CLIP), iv.Cause.CLIPPED)
             iv.flag(pcode, ~(np.isfinite(wmap) & np.isfinite(fmap)), iv.Cause.NO_DUALECHO)
             wmap[pcode != 0] = np.nan
