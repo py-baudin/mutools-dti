@@ -90,7 +90,7 @@ def dti_denoise(data, coeff):
     help="images sharing one transformation: protocol, none (each image), or a table field (e.g. idir: readouts)",
 )
 def dti_register(input, preset, config, shot):
-    """in-plane registration onto the b-min image of the first readout and mixing time (tomio.elastix)"""
+    """in-plane registration onto the b-min image of the first readout of the first protocol (tomio.elastix)"""
     from .. import pipeline
 
     series_list, maps = data_to_series(input)
@@ -218,7 +218,8 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
     first = min(mixtimes, key=lambda p: mixtimes[p])
     # denoising foreground mask: first protocol, first readout; computed if absent (e.g. `--mask dti_parsed`)
     mask_rows = data_rows(mask)
-    mask_name = f"{first}_ro{min(r['readout'] for r in mask_rows.values() if r['protocol'] == first):02d}_mask"
+    readout = min(r["readout"] for r in mask_rows.values() if r["protocol"] == first)
+    mask_name = pipeline.READOUT_NAME(protocol=first, readout=int(readout)) + "_mask"
     if mask_name in mask["volumes"]:
         mask_vol = mask["volumes"][mask_name]
     else:

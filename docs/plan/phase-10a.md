@@ -138,3 +138,11 @@ float32 in LPCA (changes outputs for ~10 s).
   maps); pair names in `DOFS_PAIR_NAME`. Code order kept (`iv.flag`/`iv.inherit` only set unset codes: the
   first protocol flagged twice is unchanged). `fit_tensor`: `method = mask` alias dropped, local voxel mask
   named `fitted`. pytest 83 passed; chain `p10a-C1` vs `p10a-C5`: all targets identical, both subjects.
+- **G2 (2026-11-25)**: `protocol_key(series)` (difftime, then mixtime; missing values last) used by `dofs`
+  (no longer needs `mixtime`) and `fit_tensor`; `reference_group(series_list)` → (protocol series,
+  first-readout sub-series, b-min position) used by `reference_image` (kept: thin wrapper), `rpbm_mask`, `roi`.
+  `dti_rpbm`: mask name from `READOUT_NAME`; its first protocol still by mixtime from the rows, and `run`/`rpbm`
+  still read `mixtime` for the RPBM diffusion times (G1). Same order on both datasets (AIM: tm100–400, no
+  difftime; mouse: scan21/23/22 by difftime, as with mixtime-missing-as-0 before). New test
+  `test_protocol_key_and_reference_group` (84 passed); chain `p10a-G2` vs `p10a-C1`: all targets identical,
+  both subjects.

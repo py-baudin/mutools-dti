@@ -70,13 +70,27 @@ def denoise(series_list, coeff=1.3, overviews=True):
     return denoised_list, maps, images
 
 
-def reference_image(series_list):
-    """registration reference: (series, image name) of the b-min image, first readout, of the protocol with the
-    smallest mixing time"""
-    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
+def protocol_key(series):
+    """sort key of the protocols: diffusion time, then mixing time (missing values last)"""
+    return tuple((series.params.get(k) is None, series.params.get(k) or 0) for k in ("difftime", "mixtime"))
+
+
+def reference_group(series_list):
+    """reference images: first protocol (`protocol_key`), its first readout.
+
+    Returns (protocol series, first-readout sub-series, position of its b-min image in the sub-series). Used
+    for the registration reference, the RPBM mask and the ROI reference.
+    """
+    series = min(series_list, key=protocol_key)
     readout = min(series.table.unique("readout"))
     group = series.select(series.table.readout == readout)
-    return series, group.images[group.bmin()]
+    return series, group, group.bmin()
+
+
+def reference_image(series_list):
+    """registration reference: (series, image name) of the b-min image of `reference_group`"""
+    series, group, position = reference_group(series_list)
+    return series, group.images[position]
 
 
 def _shots(series, shot):
@@ -216,7 +230,7 @@ DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pairs=DOFS_PAIRS, method="fwqpbo"):
     """Dixon olefinic fat suppression of multi-readout STE series.
 
-    B0 and R2* maps from the b-min images of the protocol with the smallest mixing time; then, for each
+    B0 and R2* maps from the b-min images of the first protocol (`protocol_key`); then, for each
     protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Image i of a
     direction is the readout (echo) i (rows sorted by readout). All protocols must share one grid.
 
@@ -231,7 +245,7 @@ def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pair
     {name: volume}, names `<protocol>_...` (old names).
     """
     series_list = [s.select(s.table.type == "STE") for s in series_list]
-    series_list = sorted([s for s in series_list if len(s)], key=lambda s: s.params["mixtime"])
+    series_list = sorted([s for s in series_list if len(s)], key=protocol_key)
     first = series_list[0]
     if any(s.signal.shape[:3] != first.signal.shape[:3] for s in series_list):
         raise ValueError("DOFS: all protocols must share one grid")
@@ -400,7 +414,7 @@ TENSOR_MASKS = ("positive", "otsu")
 
 
 def fit_tensor(series_list, return_lsq=False, mask="positive"):
-    """Diffusion tensor fit and metrics, one fit per protocol (sorted by mixing time).
+    """Diffusion tensor fit and metrics, one fit per protocol (`protocol_key` order).
 
     series_list: magnitude series, one image per diffusion direction (e.g. the DOFS water series); the
         b-matrices are read from the table (field `bmatrix`, Siemens order).
@@ -418,7 +432,7 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
     if mask not in TENSOR_MASKS:
         raise ValueError(f"Unknown tensor mask: {mask!r} (choices: {TENSOR_MASKS})")
     maps = {}
-    for series in sorted(series_list, key=lambda s: s.params.get("mixtime", 0)):
+    for series in sorted(series_list, key=protocol_key):
         title = series.name
         LOGGER.info("Tensor fit: %s", title)
         header = series.signal.header
@@ -565,14 +579,12 @@ def first_readout(series_list):
 
 
 def rpbm_mask(series_list):
-    """RPBM fit mask: foreground of the b-min image, first readout of the smallest mixing time
+    """RPBM fit mask: foreground of the b-min image of `reference_group`
 
     (the `<protocol>_ro<readout>_mask` map of `denoise`, computed on the images before denoising)
     """
-    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
-    readout = min(series.table.unique("readout"))
-    group = series.select(series.table.readout == readout)
-    return dn.foreground_mask(group.image(group.bmin()))
+    _, group, position = reference_group(series_list)
+    return dn.foreground_mask(group.image(position))
 
 
 def run(
@@ -636,12 +648,10 @@ def run(
 def roi(series_list):
     """reference image for ROI drawing and an empty ROI volume (uint8, same geometry)
 
-    Reference: magnitude of the b-min image, first readout, of the protocol with the smallest mixing time.
+    Reference: magnitude of the b-min image of `reference_group`.
     Returns: reference volume, roi volume.
     """
-    series = min(series_list, key=lambda s: s.params.get("mixtime", 0))
-    readout = min(series.table.unique("readout"))
-    group = series.select(series.table.readout == readout)
+    series, group, position = reference_group(series_list)
     header = series.signal.header
-    vol = np.abs(np.asarray(group.image(group.bmin())))
+    vol = np.abs(np.asarray(group.image(position)))
     return tomio.Volume(vol, **header), tomio.Volume(np.zeros(vol.shape, dtype=np.uint8), **header)

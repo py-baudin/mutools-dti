@@ -121,6 +121,20 @@ def test_first_readout_and_rpbm_mask():
     np.testing.assert_array_equal(pipeline.rpbm_mask(series_list), maps["p100_ro01_mask"])
 
 
+def test_protocol_key_and_reference_group():
+    series_list = synthetic_series(readouts=(2, 1), shape=(4, 4, 2))
+    # mixing time only (AIM)
+    assert [s.name for s in sorted(series_list, key=pipeline.protocol_key)] == ["p100", "p200", "p300"]
+    series, group, position = pipeline.reference_group(series_list)
+    assert series.name == "p100" and group.images[position] == "p100_ro1_idir1"
+    # diffusion time first, missing values last (Bruker: SE protocol without mixing time)
+    params = {"p300": {"difftime": 150.0, "mixtime": 140.0}, "p100": {"mixtime": 1.0}, "p200": {"difftime": 10.0}}
+    for s in series_list:
+        s.params = params[s.name]
+    assert [s.name for s in sorted(series_list, key=pipeline.protocol_key)] == ["p200", "p300", "p100"]
+    assert pipeline.reference_group(series_list)[0].name == "p200"
+
+
 def test_denoise_invalid():
     """D24: invalid voxels left out and unchanged; background flagged per readout"""
     series = synthetic_series(readouts=(1, 2))[1]
