@@ -33,4 +33,75 @@ phase 10b; no new diffusion models). The "Generalizations not recommended" of ov
 
 ## Decisions and measurements
 
-(none yet)
+### Step 1: analysis (2026-11-25)
+
+Reference outputs regenerated at HEAD `edd9012`: `DATA_ROOT\ref10a\` (both subjects, `parity/run_profiled.sh`:
+each program under cProfile + peak working set). The cProfile files miss most of the work, which machines runs
+in its own threads, so the stage parts were timed in-process with `parity/bench_stages.py` (no machines).
+
+| stage | dataset 1 (AIM) wall / peak | dataset 2 (mouse) wall / peak | where the time goes (in-process) |
+|---|---|---|---|
+| parse | 36 s / 0.9 GB | 0.5 s | dicomstack file loading 23 s (upstream) |
+| denoise | 90 s / 1.7 GB | 13 s / 1.3 GB | `lpca_patches` 62 s (mouse 13 s), `rician_correction` 20 s (mouse 1.7 s) |
+| register | 58 s / 1.0 GB | 8 s | `resample` 40 s (tomio pure-numpy cubic spline, magnitude + phasor of 168 images), estimate 1.3 s, QC figures 5 s |
+| dofs | 42 s / 3.6 GB | (skipped) | fwqpbo b0 fit ~22 s (phase 10b); per-direction DOFS + averaging < 2 s |
+| tensor | 6 s | 2 s | fit 2.3 s; 437–1127 voxels per protocol not converged after 100 iterations |
+| rpbm (not in the default chain) | ~30 min (est.) | | 49 ms per voxel: legacy `randn` 26 ms, arithmetic 23 ms |
+
+Findings (gain, risk, effect on outputs). Effect "identical" = `rtol=1e-9`.
+
+| # | item | gain | risk | outputs |
+|---|---|---|---|---|
+| E1 | `rician_correction`: iterate only the voxels not converged yet (now: all voxels every iteration until a global `allclose`); `i0e/i1e` instead of `exp * iv` (same formula, no overflow) | denoise −20 s (dataset 1) | low | tiny change (per-voxel stop, < 1e-5 rel. on sigma2); before/after table |
+| E2 | `lpca_patches`: patches in chunks, chunks in a thread pool (LAPACK `eigh` and matmul release the GIL) | denoise −40 s or more (12 cores), peak memory down | low | identical (same per-patch operations) |
+| E3 | registration resample: one interpolation setup per transformation (`shot=protocol`: 42 images share it) instead of per image; or a faster spline in tomio (upstream) | register −30 s | medium (tomio change) | identical if the same spline is used |
+| E4 | RPBM matching: in-place arithmetic (same noise stream) | rpbm −30 to 40 % | low | identical |
+| E5 | RPBM noise: `Generator.standard_normal(float32)` | rpbm another −25 % | low | change (new stream; seed kept) |
+| E6 | tensor: 437–1127 voxels per protocol not converged (+ overflow warnings in `cost_at`): find which voxels, fix the stop rule or flag them | correctness | low | change limited to those voxels |
+| G1 | protocol params filled by the readers: `field_strength` (AIM: `ImagingFrequency`/γ = 2.895 T; or keep 2.89), `echo_times` (AIM: not in the standard tags: reader constant, CSA later), `difftime` (AIM: mixtime + 16.3; Bruker: `PVM_DwGradSep`, already read); `ECHO_TIMES`, `FIELD_STRENGTH`, `DIFFTIME_OFFSET` leave `pipeline`; `DOFS_PAIRS` stays a DOFS option | genericity (P2) | low | identical with 2.89; small DOFS change with 2.895 |
+| G2 | one protocol order (`difftime`, then `mixtime`) and one `reference_group(series_list)` (b-min image, first readout, first protocol) instead of 4 copies (`reference_image`, `rpbm_mask`, `roi`, `dti_rpbm` mask name built by hand); `dofs` no longer needs `mixtime` | clarity, genericity | low | identical |
+| G3 | DOFS echo pairs: echo i = i-th readout in sorted order (now `readouts.index(echo + 1)`: assumes readouts numbered from 1) | genericity | low | identical |
+| C1 | `pipeline.dofs` (120 lines) split into the b0 part and the per-direction part; `fit_tensor` (`method = mask`, `mask` reused) | clarity | low | identical |
+| C2 | drop reading the old outputs (no `format.yml`): `legacy_aim_fields`, `OLD_NAN`, `satmask` fallback, `parsed` input of `dti-dofs`, optional invalid in `dofs_series` (seed item "handler") | −80 lines | old baseline folders no longer usable as `--input` (parity scripts read them with tomio: unaffected) | identical |
+| C3 | stale text: `first_readout` ("saturated voxels not excluded": they are, since D24 — **seed item "tensor without DOFS" already done**), `registration` module docstring (old settings described as default), `dofs.py` header (PARITY markers), "old layout" comments in `dti.py` | clarity | none | identical |
+| C4 | `dualecho`: maps built as `0 * volume.real` (PARITY) → explicit zeros, NaN set by the caller outside the mask (already done in `dofs.dofs`) | clarity | low | identical (to check) |
+| C5 | `inv_bmatrix`: `eigh` instead of `eig` (PARITY) | small | low | sign of `diffusion_direction` in the metadata only |
+| D1 | RPBM uncertainties (PARITY): `a_corr_err = 6.29 / SV_err`, and absolute (`L_err`) mixed with relative (`a_err`, `kappa_err`, `SV_err`, `TD_err`, `TR_err`) values in the `RPBM_u*` maps: one consistent propagation (absolute) | correctness | low | `RPBM_u*` maps only |
+| D2 | DOFS weighted averaging (B6): own step (README), after this table | | | change |
+
+**User picks (2026-11-25): all items except the RPBM ones (E4, E5, D1 not done).** C2 accepted: old output
+folders are no longer readable as `--input`.
+
+### Step 2: implementation plan (2026-11-25)
+
+Order: pure refactors first (each compared with the previous snapshot, starting from `ref10a`), then the
+speed-ups, then the intended changes (each gives a new reference). One commit per item; the commit message
+names the item (`phase 10a: C3 ...`).
+
+Check after each item:
+- `pytest` (unit tests updated with the item);
+- full chain on both subjects: `bash parity/run_pipeline.sh <snapshot>` (DATA_ROOT; snapshot `p10a-<item>`),
+  then `python parity/compare_outputs.py <previous>/<subject>/<target> <snapshot>/<subject>/<target>` for
+  every target. Identical = default `rtol=1e-9`; intended changes: before/after table (median FA/MD/RD in the
+  mask, `parity/medians.py`) + the reason, as in phase 8;
+- timings for E1–E3 (`parity/bench_stages.py`, before/after).
+
+| order | item | files | check |
+|---|---|---|---|
+| 1 | C3 stale text: `first_readout` docstring, `registration` module docstring, `fatwater/dofs.py` header, "old layout" comments of `dti.py` | pipeline, registration, fatwater/dofs, toolbox/dti | identical |
+| 2 | C2 drop reading old outputs: `legacy_aim_fields`, `OLD_NAN`/`is_old_layout` in `load_volume`, `satmask` (field, `LINK_FIELDS`, `load_invalid` fallback, the `satmask` drop in `series_to_data`), `parsed` input of `dti-dofs`, optional invalid in `dofs_series`; handler docstring; tests of these paths removed | toolbox/handlers, toolbox/dti, pipeline | identical |
+| 3 | C4 `dualecho`: `np.zeros` maps instead of `0 * volume.real` (PARITY note removed) | fatwater/dualecho | identical (else: explain, outside-mask values only) |
+| 4 | C1 `pipeline.dofs` split: `_dofs_b0(first, codes, ...)` (twitch, foreground, b0 fit, b0 maps) and `_dofs_directions(series, ...)` (pairs, averaging, water series); `fit_tensor`: `mask` argument kept, local names `method`/`mask` untangled | pipeline | identical |
+| 5 | G2 `protocol_key(series)` (difftime, then mixtime; missing fields last) used by `dofs`, `fit_tensor`, `reference_image`, `rpbm_mask`, `roi`, `run`; `reference_group(series_list)` (first protocol, first readout: sub-series + b-min position) replaces the 4 copies; `dti_rpbm` uses `READOUT_NAME` instead of building the mask name | pipeline, toolbox/dti | identical (both datasets: same protocol order) |
+| 6 | G3 DOFS pairs: echo i = i-th readout of the direction in readout order; error if a pair index exceeds the number of readouts | pipeline | identical |
+| 7 | G1 protocol params from the readers: AIM reader writes `field_strength` (`ImagingFrequency`/γ), `echo_times` (reader constants), `difftime` (mixtime + 16.3); Bruker: `field_strength` (`BF1`/γ, if present), `difftime` already; `dofs` reads `field_strength`/`echo_times` from `series.params` (arguments override), `rpbm` the `difftime` param of each protocol (`difftimes` argument overrides); a missing param raises an error naming it ("re-run dti-parse"). **AIM field strength: `ImagingFrequency`/γ (2.895 T on dataset 1; user, 2026-11-25).** | readers, pipeline, toolbox/dti | intended small DOFS change (2.89 → 2.895 T): before/after table, new reference (`dti_parsed` metadata: new keys, `--extra-keys`) |
+| 8 | E3 registration `resample`: the phasor resampled as two real volumes (real, imaginary) through tomio's fast path for real 3d global transforms, instead of the pure-numpy complex spline (40 s of 58 s) | registration | identical inside the field of view (to check: edge handling may differ, `outside_fov` voxels only); timing |
+| 9 | E2 `lpca_patches`: patch stage in chunks of voxels (eigh, projections and per-chunk merge), chunks run in a `ThreadPoolExecutor` (`workers` argument, default `os.cpu_count()`); contributions merged in the same order | denoise | identical; timing, peak memory |
+| 10 | E1 `rician_correction`: per-voxel convergence (iterate the active voxels only), `i0e/i1e` | denoise | intended tiny change: before/after table, new reference; timing |
+| 11 | E6 tensor non-convergence: list the voxels (signal, invalid causes, iteration count, cost), fix the stop rule (e.g. relative step size, LM damping) or flag them (new cause, user), overflow warnings in `cost_at` silenced/avoided | tensor (+ invalid if a cause is added) | intended change on those voxels: before/after table, new reference |
+
+Then the DOFS weighted averaging step (B6, README).
+
+Not recommended: vectorizing DOFS over the directions (seed item: < 2 s of the 42 s, the rest is fwqpbo, phase
+10b); skipping LPCA patches in the background (the denoise foreground is ~95 % of the volume: no gain);
+float32 in LPCA (changes outputs for ~10 s).

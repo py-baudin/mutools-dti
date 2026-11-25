@@ -109,8 +109,19 @@ commit; the commit message names the step.
 - Default settings and `register=True` (D20): done (2026-11-24), D26: preset `rigid`, `shot=protocol` (user)
 
 ## Phase 10a — [Rationalization and improvements](phase-10a.md)
-- Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: todo
-- Accepted items implemented (one commit each, before/after checks): todo
+- Analysis (clarity, efficiency, genericity; both datasets), findings table, user picks: done (2026-11-25), reference `ref10a`; all items except RPBM (E4, E5, D1)
+- Accepted items implemented (one commit each, before/after checks; plan in phase-10a.md step 2):
+  - C3 stale text: todo
+  - C2 drop reading old outputs: todo
+  - C4 dualecho zeros: todo
+  - C1 split `pipeline.dofs`, `fit_tensor` names: todo
+  - G2 protocol order, `reference_group`: todo
+  - G3 DOFS pairs by readout order: todo
+  - G1 protocol params from the readers (AIM field strength from `ImagingFrequency`, user): todo
+  - E3 registration resample (phasor as two real volumes): todo
+  - E2 LPCA patches chunked + threads: todo
+  - E1 Rician correction per-voxel convergence: todo
+  - E6 tensor non-convergence: todo
 - DOFS weighted averaging revised (incl. B6; user 2026-11-23): todo
 
 ## Phase 10b — [Replace fwqpbo](phase-10b.md)
