@@ -151,3 +151,31 @@ float32 in LPCA (changes outputs for ~10 s).
   from 1; a missing echo silently skipped). A pair index beyond the number of readouts raises an error. New
   test `test_dofs_readout_order` (readouts 10..60, rows reversed: same maps and water series; 4 readouts:
   error; fails on the old code); 85 passed. Chain `p10a-G3` vs `p10a-G2`: all targets identical, both subjects.
+- **G1 (2026-11-25)**: protocol params from the readers. AIM reader: params `difftime` = mixtime +
+  `DIFFTIME_OFFSET` (16.3, moved from pipeline), `field_strength` = `ImagingFrequency` / `GAMMA` (42.577478
+  MHz/T: 2.89497 T on dataset 1; user); row field `echo_time` = `ECHO_TIMES[readout - 1]` (moved from
+  pipeline; error beyond 6 readouts). **Deviation from the step-2 plan: echo times are a row field (each image
+  carries the echo time of its readout), not an `echo_times` protocol list** (fits G3: echo i = i-th readout).
+  Bruker reader: `field_strength` = acqp `BF1` / `GAMMA` when present (7.0537 T on dataset 2; not used: no
+  DOFS). `pipeline.dofs(echo_times=None, field_strength=None)`: from the data (`field_strength` of each
+  protocol, `echo_time` of the rows in readout order), arguments override; missing → error naming the field
+  ("re-run dti-parse"), helpers `protocol_param`, `row_values`. `rpbm(tensor_maps, protocols, ...)`:
+  `protocols` = {protocol: diffusion time} (was {protocol: mixtime} + 16.3), `difftimes` still overrides;
+  `run` and `dti-rpbm` read the `difftime` param (error if missing; `dti-rpbm` first protocol = smallest
+  difftime). Tests: synthetic series carry the params, new `test_protocol_params_from_data`, Bruker dummy scan
+  with `BF1`, RPBM test protocols as diffusion times (86 passed).
+  Chain `p10a-G1` vs `p10a-G3` (`--extra-keys echo_time,difftime,field_strength`): all targets identical
+  except dataset 1 `dti_dofs` (398/407 files: every water/fat map; masks, codes, `nanmask` identical) and
+  `dti_fit`; dataset 2 identical. Tensor masks: 130–151 voxels per protocol move between fitted and
+  `negative_eigenvalue` (both ways), a few `bad_signal`; fitted voxels 21277 → 21264, 22517 → 22503,
+  21944 → 21945, 22461 → 22445. Medians (`parity/medians.py`, dataset 1):
+
+  | protocol | FA before → after | MD | RD | wmean median |
+  |---|---|---|---|---|
+  | tm100 | 0.26363 → 0.26374 | 1.4364 → 1.4364 | 1.2324 → 1.2325 | 1003.2 → 1003.2 |
+  | tm200 | 0.28397 → 0.28403 | 1.3521 → 1.3520 | 1.1385 → 1.1384 | 937.14 → 937.09 |
+  | tm300 | 0.30390 → 0.30355 | 1.3058 → 1.3058 | 1.0823 → 1.0822 | 885.14 → 884.75 |
+  | tm400 | 0.31671 → 0.31675 | 1.2576 → 1.2573 | 1.0294 → 1.0290 | 867.04 → 866.58 |
+
+  Reason: field strength 2.89 → 2.89497 T (fat chemical shift in Hz in the b0 fit and the dual-echo model).
+  New reference for the next items: `p10a-G1`.

@@ -3,6 +3,9 @@
 One DwiSeries per mixing time (series description `aim_ep2d_diff_TM<mixtime>`), images
 `dwi_ste_tm<mixtime>_ro<readout>_idir<idir>`, rows sorted by (readout, idir). Saturated voxels: cause code
 `saturated` in `DwiSeries.invalid`.
+Protocol params: type, mixtime (ms), difftime = mixtime + `DIFFTIME_OFFSET` (ms), field_strength =
+`ImagingFrequency` / `GAMMA` (T). Row field `echo_time`: echo time of the readout for the fat/water model
+(`ECHO_TIMES`, ms; not in the standard DICOM tags).
 """
 
 import logging
@@ -24,6 +27,9 @@ PROTOCOL_NAME = Formatter("dwi_ste_tm{mixtime}")
 IMAGE_NAME = Formatter("dwi_ste_tm{mixtime}_ro{readout:02d}_idir{idir:02d}")
 SATURATION = 4094.5  # magnitude values above: saturated (12-bit data)
 PHASE_RANGE = 4096.0  # rescaled phase values in [-4096, 4096] <-> [-pi, pi]
+GAMMA = 42.577478  # MHz/T, proton gyromagnetic ratio / 2 pi
+ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms, readouts 1..6 (AIM protocol)
+DIFFTIME_OFFSET = 16.3  # ms, diffusion time = mixing time + offset (AIM protocol)
 
 
 def is_aim(stack):
@@ -50,6 +56,8 @@ def read_protocol(stack, descr, mixtime):
         scan = int(re.search(r"#(\d+)", seq).group(1))
         readout = (scan - 1) // ndir + 1
         idir = scan % ndir if scan % ndir != 0 else ndir
+        if readout > len(ECHO_TIMES):
+            raise ValueError(f"{descr}: readout {readout}, echo times known for {len(ECHO_TIMES)} readouts")
 
         # product of the series (magnitude x phase), as the old code
         volume = 1
@@ -68,6 +76,7 @@ def read_protocol(stack, descr, mixtime):
             "type": "STE",
             "mixtime": mixtime,
             "readout": readout,
+            "echo_time": ECHO_TIMES[readout - 1],
             "idir": idir,
             "bmatrix": bmatrix,
             "bvalue": float(bvalue),
@@ -87,7 +96,12 @@ def read_protocol(stack, descr, mixtime):
     geometry = dict(spacing=first.spacing, origin=first.origin, transform=first.transform)
     signal = tomio.Volume(np.stack([np.asarray(item[3]) for item in images], axis=-1), **geometry)
     table = {item[1]: item[2] for item in images}
-    params = {"type": "STE", "mixtime": mixtime}
+    params = {
+        "type": "STE",
+        "mixtime": mixtime,
+        "difftime": mixtime + DIFFTIME_OFFSET,
+        "field_strength": float(stack.single("ImagingFrequency")) / GAMMA,
+    }
     series = DwiSeries(PROTOCOL_NAME(mixtime=mixtime), signal, table, params=params)
     series.flag(np.stack([item[4] for item in images], axis=-1), iv.Cause.SATURATED)
     return series

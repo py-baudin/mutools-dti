@@ -104,7 +104,7 @@ def test_pipeline_rpbm_and_roi():
     rng = np.random.default_rng(0)
     shape = (4, 4, 2)
     header = {"spacing": (2.0, 2.0, 9.0)}
-    protocols = {"p100": 100, "p200": 200, "p300": 300, "p400": 400}
+    protocols = {"p100": 116.3, "p200": 216.3, "p300": 316.3, "p400": 416.3}  # diffusion times
     tensor_maps = {}
     for k, p in enumerate(protocols):
         tensor_maps[p + "_e1"] = tomio.Volume(rng.uniform(1.8, 2.0, shape), **header)

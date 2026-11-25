@@ -11,6 +11,7 @@ from mutools_dti.series import DwiSeries
 
 DIRS = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]]
 MIXTIMES = [300, 100, 200]
+ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # AIM reader values
 
 
 def synthetic_series(readouts=(1,), shape=(12, 12, 4), seed=0):
@@ -31,12 +32,13 @@ def synthetic_series(readouts=(1,), shape=(12, 12, 4), seed=0):
                     "type": "STE",
                     "mixtime": tm,
                     "readout": ro,
+                    "echo_time": ECHO_TIMES[ro - 1],
                     "idir": idir,
                     "bvalue": float(bmat[:3].sum()),
                     "bmatrix": list(bmatrix.rows_to_siemens(bmat)),
                 }
         signal = tomio.Volume(np.stack(images, axis=-1), spacing=(2.0, 2.0, 5.0))
-        series_list.append(DwiSeries(f"p{tm}", signal, NanoDB(rows), params={"type": "STE", "mixtime": tm}))
+        series_list.append(DwiSeries(f"p{tm}", signal, NanoDB(rows), params={"type": "STE", "mixtime": tm, "difftime": tm + 16.3, "field_strength": 2.89}))
     return series_list
 
 
@@ -142,6 +144,40 @@ def test_dofs_readout_order(monkeypatch):
 
     with pytest.raises(ValueError, match="readouts"):
         pipeline.dofs(synthetic_series(readouts=(1, 2, 3, 4), shape=(8, 8, 2)))
+
+
+def test_protocol_params_from_data(monkeypatch):
+    """G1: echo times and field strength read from the data, arguments override; missing: error naming it"""
+    from mutools_dti.fatwater import dofs as fw
+
+    seen = []
+
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+        seen.append((list(echo_times), B0))
+        shape = volumes[0].shape
+        return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
+                "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
+                "r2star_unfiltered": np.full(shape, 30.0), "resids": np.zeros(shape)}
+
+    monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
+    series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6), shape=(6, 6, 2))
+    pipeline.dofs(series_list)
+    assert seen[-1] == (ECHO_TIMES, 2.89)
+    pipeline.dofs(series_list, echo_times=[1, 2, 3, 4, 5, 6], field_strength=3.0)
+    assert seen[-1] == ([1, 2, 3, 4, 5, 6], 3.0)
+
+    for s in series_list:
+        del s.params["field_strength"]
+    with pytest.raises(ValueError, match="field_strength.*re-run dti-parse"):
+        pipeline.dofs(series_list)
+    for s in series_list:
+        for row in s.table.values():
+            del row["echo_time"]
+    with pytest.raises(ValueError, match="echo_time"):
+        pipeline.dofs(series_list, field_strength=3.0)
+    del series_list[0].params["difftime"]
+    with pytest.raises(ValueError, match="difftime"):
+        pipeline.protocol_param(series_list[0], "difftime")
 
 
 def test_first_readout_and_rpbm_mask():

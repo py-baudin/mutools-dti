@@ -118,7 +118,7 @@ commit; the commit message names the step.
   - C1 split `pipeline.dofs`, `fit_tensor` names: done (2026-11-25), identical
   - G2 protocol order, `reference_group`: done (2026-11-25), identical
   - G3 DOFS pairs by readout order: done (2026-11-25), identical
-  - G1 protocol params from the readers (AIM field strength from `ImagingFrequency`, user): todo
+  - G1 protocol params from the readers (AIM field strength from `ImagingFrequency`, user): done (2026-11-25), 2.89 → 2.895 T: small DOFS/tensor change (FA ±0.0004), new reference `p10a-G1`
   - E3 registration resample (phasor as two real volumes): todo
   - E2 LPCA patches chunked + threads: todo
   - E1 Rician correction per-voxel convergence: todo

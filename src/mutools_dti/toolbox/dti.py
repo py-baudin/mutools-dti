@@ -201,7 +201,7 @@ def dti_roi(data, labels, no_labels):
 @ma.input("data", "dti_fit", handler=default_handler)
 @ma.input("mask", ["dti_denoised", "dti_parsed"], handler=default_handler, default="dti_denoised")
 @ma.output("dti_rpbm", handler=default_handler)
-@ma.parameter("difftimes", default=None, help="diffusion times in ms, comma-separated (default: mixtime + 16.3)")
+@ma.parameter("difftimes", default=None, help="diffusion times in ms, comma-separated (default: protocol param difftime)")
 @ma.parameter("QC", bool, default=False, help="fit voxels with a decreasing RD instead of the denoising mask")
 @ma.parameter("fit_method", ma.Choice(["dictionary", "lsq"]), default="dictionary", help="fit method")
 @ma.parameter("RPBM_dict", default="", help="dictionary file (.npz; default: generated, slow)")
@@ -214,8 +214,11 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
         difftimes = [float(x) for x in difftimes.strip("[]").split(",")]
 
     rows = data_rows(data)
-    mixtimes = {row["protocol"]: row["mixtime"] for row in rows.values()}
-    first = min(mixtimes, key=lambda p: mixtimes[p])
+    protocols = {row["protocol"]: row.get("difftime") for row in rows.values()}
+    missing = [p for p, t in protocols.items() if t is None]
+    if missing:
+        raise ValueError(f"{missing}: protocol parameter 'difftime' missing (older dti-parse output: re-run dti-parse)")
+    first = min(protocols, key=lambda p: protocols[p])
     # denoising foreground mask: first protocol, first readout; computed if absent (e.g. `--mask dti_parsed`)
     mask_rows = data_rows(mask)
     readout = min(r["readout"] for r in mask_rows.values() if r["protocol"] == first)
@@ -234,7 +237,7 @@ def dti_rpbm(data, mask, difftimes, QC, fit_method, RPBM_dict, seed):
 
     maps = pipeline.rpbm(
         data["volumes"],
-        mixtimes,
+        protocols,
         mask_vol,
         difftimes=difftimes,
         method=fit_method,

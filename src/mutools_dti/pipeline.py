@@ -217,9 +217,22 @@ def snr_maps(series_list, maps):
     return out
 
 
-# DOFS defaults: AIM protocol (to be read from the data when available, overview P2)
-ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms
-FIELD_STRENGTH = 2.89  # T
+def protocol_param(series, key):
+    """protocol parameter written by the readers (`series.params`); error naming it when missing"""
+    value = series.params.get(key)
+    if value is None:
+        raise ValueError(f"{series.name}: protocol parameter {key!r} missing (older dti-parse output: re-run dti-parse)")
+    return value
+
+
+def row_values(rows, key, series_name):
+    """values of a row field (e.g. `echo_time`); error naming it when missing"""
+    if any(row.get(key) is None for row in rows):
+        raise ValueError(f"{series_name}: field {key!r} missing (older dti-parse output: re-run dti-parse)")
+    return [row[key] for row in rows]
+
+
+# DOFS defaults (AIM protocol)
 DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices
 DOFS_CLIP = 5e4  # pair water/fat values above: invalid (`clipped`)
 MIN_B0_ECHOES = 3  # b0 fit: minimum number of valid b-min echoes (4 unknowns, 2 equations per complex echo)
@@ -227,13 +240,15 @@ MIN_B0_ECHOES = 3  # b0 fit: minimum number of valid b-min echoes (4 unknowns, 2
 DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 
 
-def dofs(series_list, echo_times=ECHO_TIMES, field_strength=FIELD_STRENGTH, pairs=DOFS_PAIRS, method="fwqpbo"):
+def dofs(series_list, echo_times=None, field_strength=None, pairs=DOFS_PAIRS, method="fwqpbo"):
     """Dixon olefinic fat suppression of multi-readout STE series.
 
     B0 and R2* maps from the b-min images of the first protocol (`protocol_key`); then, for each
     protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Echo i (index
     in `echo_times` and `pairs`) is the i-th readout in readout order, whatever the readout numbers; a pair
     index beyond the number of readouts is an error. All protocols must share one grid.
+    echo_times (ms, one per readout in readout order), field_strength (T): default from the data (row field
+    `echo_time`, protocol param `field_strength`, written by the readers); an error if missing.
 
     Invalid voxels (D24): twitches (b-min readouts of the first protocol: `|v| < 0.65 median` over the
     readouts) and the DOFS foreground mask are flagged; the b0 fit skips the invalid echoes (NaN) and fits the
@@ -285,6 +300,11 @@ def _dofs_b0(first, codes, echo_times, field_strength, method):
     rows = list(first.table.values())
     # echo i = i-th b-min readout in readout order
     bmin_pos = sorted((i for i, row in enumerate(rows) if row["bvalue"] == bmin), key=lambda i: rows[i]["readout"])
+    if echo_times is None:
+        echo_times = row_values([rows[i] for i in bmin_pos], "echo_time", name)
+    if field_strength is None:
+        field_strength = protocol_param(first, "field_strength")
+    LOGGER.info("b0: echo times %s ms, field strength %.4f T", list(echo_times), field_strength)
     # copies: the NaNs below are for the b0 maps only, not the per-direction DOFS (B4)
     bminvols = [np.array(signal[..., i]) for i in bmin_pos]
     foreground = fw.foreground_mask(bminvols)
@@ -327,11 +347,14 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
     """water/fat maps of each echo pair and their (weighted) mean, for each direction of `series`.
 
     codes: invalid codes of `series` (after the b0 step); b0: first output of `_dofs_b0`.
+    echo_times, field_strength: None: from the data (`dofs`).
     Returns the water series and the maps (geometry of `series`, B1).
     """
     from .fatwater import dofs as fw
 
     LOGGER.info("Fat/water separation: %s", series.name)
+    if field_strength is None:
+        field_strength = protocol_param(series, "field_strength")
     header = series.signal.header
 
     def volume(arr):
@@ -348,10 +371,13 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
             raise ValueError(f"DOFS: echo pairs {pairs} need more readouts than {len(positions)} ({series.name})")
         vols = [signal[..., i] for i in positions]
         bvalue = min(group.table.unique("bvalue"))
+        times = echo_times
+        if times is None:
+            times = row_values([series.table[series.images[i]] for i in positions], "echo_time", series.name)
 
         wmaps, pair_codes = [], []
         for p, pair in enumerate(pairs):
-            wmap, fmap = fw.dofs(echo_times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength)
+            wmap, fmap = fw.dofs(times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength)
             ffmap = fw.make_ffmap(wmap, fmap, b0["fitmask"])  # foreground mask (B2)
             # invalid echoes of the pair, then clipping (outliers, "binning issues")
             pcode = iv.first_cause(codes[..., [positions[echo] for echo in pair]])
@@ -488,8 +514,6 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
     return maps
 
 
-# RPBM default: diffusion time = mixing time + DIFFTIME_OFFSET (AIM protocol, old defaults 116.3 ... 416.3 ms)
-DIFFTIME_OFFSET = 16.3  # ms
 # names of the RPBM output maps (old names)
 RPBM_NAMES = {
     "a_corr": "acorr",
@@ -503,13 +527,14 @@ RPBM_NAMES = {
 }
 
 
-def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dictionary=None, seed=None, qc=False):
+def rpbm(tensor_maps, protocols, mask, difftimes=None, method="dictionary", dictionary=None, seed=None, qc=False):
     """RPBM fit of the time-dependent radial diffusivity.
 
     tensor_maps: maps of `fit_tensor` ({name: volume}), holding `<protocol>_e1` and `<protocol>_RD`
-    mixtimes: {protocol: mixing time}; the protocols used, sorted by mixing time
+    protocols: {protocol: diffusion time (ms, protocol param `difftime`)}; the protocols used, sorted by
+        diffusion time
     mask: voxels to fit (e.g. the denoising foreground mask); holes filled slice by slice
-    difftimes: diffusion times (ms), one per protocol; default: mixing time + `DIFFTIME_OFFSET`
+    difftimes: diffusion times (ms) used instead, one per protocol in that order
     method, dictionary, seed: see `rpbm.fit_rpbm`
     qc: fit only voxels where RD (mostly) decreases with time, instead of the mask
     D0 = mean axial diffusivity (e1) of the protocols after the first.
@@ -522,9 +547,10 @@ def rpbm(tensor_maps, mixtimes, mask, difftimes=None, method="dictionary", dicti
 
     from . import rpbm as rp
 
-    protocols = sorted(mixtimes, key=lambda p: mixtimes[p])
+    names = sorted(protocols, key=lambda p: protocols[p])
     if difftimes is None:
-        difftimes = [mixtimes[p] + DIFFTIME_OFFSET for p in protocols]
+        difftimes = [protocols[p] for p in names]
+    protocols = names
     LOGGER.info("RPBM: protocols %s, diffusion times %s", protocols, list(difftimes))
     header = tomio.asvolume(tensor_maps[protocols[0] + "_RD"]).header
 
@@ -644,9 +670,9 @@ def run(
     if tensor:
         results["tensor"] = fit_tensor(water, **(tensor_params or {}))
     if rpbm:
-        mixtimes = {s.name: s.params["mixtime"] for s in water}
+        protocols = {s.name: protocol_param(s, "difftime") for s in water}
         mask = rpbm_mask(series_list)
-        results["rpbm"] = stages.rpbm(results["tensor"], mixtimes, mask, **(rpbm_params or {}))
+        results["rpbm"] = stages.rpbm(results["tensor"], protocols, mask, **(rpbm_params or {}))
     return results
 
 

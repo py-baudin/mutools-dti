@@ -41,10 +41,13 @@ def bmatrices(bvals, ndir, na0, b_imaging=5.0):
     return np.array(mats)
 
 
-def make_dti_scan(root, number, mode, sep, *, bvals=(500, 1000), ndir=6, na0=2, tm=None, image=True):
+def make_dti_scan(root, number, mode, sep, *, bvals=(500, 1000), ndir=6, na0=2, tm=None, image=True, bf1=None):
     scan = root / str(number)
     name = f"DtiEpi_{mode}_{number}"
-    write_params(scan / "acqp", {"ACQ_scan_name": f"( 64 )\n<{name} (E{number})>", "ACQ_method": "( 40 )\n<Bruker:DtiEpi>"})
+    acqp = {"ACQ_scan_name": f"( 64 )\n<{name} (E{number})>", "ACQ_method": "( 40 )\n<Bruker:DtiEpi>"}
+    if bf1 is not None:
+        acqp["BF1"] = bf1
+    write_params(scan / "acqp", acqp)
     bmats = bmatrices(bvals, ndir, na0)
     nexp = len(bmats)
     method = {
@@ -96,7 +99,7 @@ def make_dti_scan(root, number, mode, sep, *, bvals=(500, 1000), ndir=6, na0=2, 
 @pytest.fixture
 def study(tmp_path):
     root = tmp_path / "study"
-    make_dti_scan(root, 23, "StimulatedEcho", 40.0, tm=29.2)
+    make_dti_scan(root, 23, "StimulatedEcho", 40.0, tm=29.2, bf1=300.327807782089)
     make_dti_scan(root, 21, "SpinEcho", 10.5)
     make_dti_scan(root, 24, "StimulatedEcho", 40.0, tm=27.3, bvals=(0,), ndir=1)  # spoiler test: b = 0
     make_dti_scan(root, 25, "SpinEcho", 10.5, image=False)  # no reconstruction
@@ -128,6 +131,8 @@ def test_read(study):
     assert [s.name for s in series_list] == ["dwi_se_scan21", "dwi_ste_scan23"]
     se, ste = series_list
     assert se.params == {"type": "SE", "difftime": 10.5, "graddur": 3.0, "scan": 21}
+    field = ste.params.pop("field_strength")  # BF1 / gamma (no BF1 in the SE scan's acqp)
+    assert field == pytest.approx(7.0537, abs=1e-4)
     assert ste.params == {"type": "STE", "difftime": 40.0, "graddur": 3.0, "scan": 23, "mixtime": 29.2}
 
     assert ste.signal.shape == SHAPE + (14,)

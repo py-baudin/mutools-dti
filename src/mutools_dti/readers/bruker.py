@@ -4,6 +4,7 @@ Images: the `FG_DIFFUSION` frames of `pdata/1/2dseq` (magnitude, single readout)
 (`idir` = position in the frame group, A0 images first). Protocol from the scan's `method`:
     type:     "SE" (`PVM_DiffPrepMode` SpinEcho) or "STE" (StimulatedEcho)
     difftime: Δ = `PVM_DwGradSep` (ms); graddur: δ = `PVM_DwGradDur` (ms); mixtime: `PVM_DwTm` (ms, STE only)
+    field_strength: `BF1` (acqp, MHz) / `GAMMA` (T), when present
 b-matrices: `VisuAcqDiffusionBMatrix` (visu_pars, = `PVM_DwBMatPat` of the method), effective b-matrices in
 the subject frame of the image geometry (LPS, as the Siemens `[Bmatrix]`); `PVM_DwBMat` is in the gradient
 frame. Stored in Siemens order [xx, xy, xz, yy, yz, zz], s/mm². `bvalue` = trace (= `PVM_DwEffBval`: the A0
@@ -25,6 +26,7 @@ LOGGER = logging.getLogger(__name__)
 PROTOCOL_NAME = Formatter("dwi_{type}_scan{scan:02d}")
 IMAGE_NAME = Formatter("dwi_{type}_scan{scan:02d}_idir{idir:02d}")
 TYPES = {"SpinEcho": "SE", "StimulatedEcho": "STE"}
+GAMMA = 42.577478  # MHz/T, proton gyromagnetic ratio / 2 pi
 
 
 def is_dwi(method):
@@ -114,6 +116,9 @@ def read_scan(scan):
     }
     if kind == "STE":
         params["mixtime"] = float(method["PVM_DwTm"])
+    acqp = bruker.read_params(path / "acqp") if (path / "acqp").is_file() else {}
+    if "BF1" in acqp:
+        params["field_strength"] = float(np.atleast_1d(acqp["BF1"])[0]) / GAMMA
 
     table = {}
     for i in range(nexp):
