@@ -34,11 +34,10 @@ def to_matrix(bmatrix, fmt="siemens"):
 def inv_bmatrix(bmatrix, fmt="siemens"):
     """b-value and gradient direction from a b-matrix: largest eigenvalue and its eigenvector.
 
-    PARITY: `np.linalg.eig` (not `eigh`) as the old code, the sign of the direction is the one it returns.
+    The direction is defined up to its sign (the one returned by `np.linalg.eigh`).
     """
-    ev, evec = np.linalg.eig(to_matrix(bmatrix, fmt))
-    order = np.argsort(ev)
-    return ev[order][-1], evec[:, order][:, -1]
+    ev, evec = np.linalg.eigh(to_matrix(bmatrix, fmt))  # ascending eigenvalues
+    return ev[-1], evec[:, -1]
 
 
 def from_bvec(bvalue, bvec, fmt="rows"):

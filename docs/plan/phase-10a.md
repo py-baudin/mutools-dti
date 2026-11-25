@@ -126,3 +126,9 @@ float32 in LPCA (changes outputs for ~10 s).
   default mask `np.ones`. Outside the mask the maps now hold 0 instead of the input NaN: `dofs.dofs` reads
   them under the mask only. pytest 83 passed; chain `p10a-C4` vs `p10a-C2`: all targets identical, both
   subjects.
+- **C5 (2026-11-25)**: `inv_bmatrix` uses `eigh` (ascending eigenvalues, no `argsort`); docstring: direction
+  defined up to its sign. `test_inv_bmatrix_siemens_value` compares the direction up to sign (83 passed).
+  Chain `p10a-C5` vs `p10a-C4`: all images, maps and ROI tables identical; `metadata.yml` differs only by
+  whole-vector sign flips of `diffusion_direction` (subject 1: 84 of 168, subject 2: 6 of 42; checked with a
+  sign-aware yaml walk), b-values identical. `diffusion_direction` is metadata only (the tensor fit uses the
+  b-matrix).

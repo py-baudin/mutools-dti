@@ -35,7 +35,8 @@ def test_inv_bmatrix_siemens_value():
     b = [200.0, 0.0, -194.0, 0.0, 0.0, 187.0]
     bvalue, bvec = bmatrix.inv_bmatrix(b)
     assert np.isclose(bvalue, 387.60886120937397, rtol=1e-12)
-    assert np.allclose(bvec, [0.7188485111942244, 0.0, -0.695166755501043], rtol=1e-12)
+    expected = np.array([0.7188485111942244, 0.0, -0.695166755501043])
+    assert np.allclose(bvec * np.sign(bvec @ expected), expected, rtol=1e-12)  # up to sign
 
 
 def test_from_bvec():
