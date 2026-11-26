@@ -179,3 +179,18 @@ float32 in LPCA (changes outputs for ~10 s).
 
   Reason: field strength 2.89 → 2.89497 T (fat chemical shift in Hz in the b0 fit and the dual-echo model).
   New reference for the next items: `p10a-G1`.
+- **E3 (2026-11-26)**: `registration.resample` resamples the unit phasor as two real volumes (real, imaginary;
+  phase = `arctan2`) through tomio's fast path (SimpleITK, real 3d data, global transform), like the magnitude;
+  before: complex phasor through tomio's pure-numpy `InterpolatorBSpline`. pytest 86 passed.
+  **Not identical (small intended change, edge ring only)**: inside the field of view, ≥ 2 voxels from its edge,
+  same values (phasor 4e-13, phase 3e-11 rad); in the one-voxel ring at the field-of-view edge (1125 voxels on
+  one tm200 image, inside `field_of_view`: not `outside_fov`) the numpy spline returned a zero phasor (phase 0)
+  while the magnitude (SimpleITK) was non-zero (8–30: background); now magnitude and phase come from the same
+  interpolator. Chain `p10a-E3` vs `p10a-G1`: dataset 2 all targets identical; dataset 1 `dti_registered`
+  differs (tm200–400; that ring), `dti_dofs` 2 of 407 files at 1.75e-9 rel (masks, codes identical),
+  `dti_fit` masks identical, FA/MD/RD/e* < 1e-7 rel; `tensor`/`S0_fit`/`resids` differ much more in 12–19 voxels per
+  protocol (all in the fit mask; tensor values up to 1e255): the non-converged voxels of E6 (a tiny input change
+  moves them anywhere); `dti_snr_masked`, `roi_dti` identical. Medians (`parity/medians.py`): identical to all
+  printed digits. Timing (`pipeline.register`, dataset 1, machine loaded: absolute times ~3× step 1):
+  resample 136 → 15 s, register 170 → 32 s. New reference: `p10a-E3`. (`parity/bench_stages.py`: `load_target`
+  passes `format.yml`, required since C2.)

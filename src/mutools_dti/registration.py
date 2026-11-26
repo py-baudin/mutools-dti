@@ -62,16 +62,22 @@ def estimate(fixed, moving, config=None):
 def resample(transform, volume):
     """registered image: cubic spline interpolation; complex data: magnitude (clipped at 0) and unit phasor
     interpolated separately (the phase of DW images may be unreliable: interpolating the real and imaginary
-    parts would lower the magnitude where the phase varies quickly)"""
+    parts would lower the magnitude where the phase varies quickly)
+
+    The phasor is resampled as two real volumes (real and imaginary parts): same interpolator as the magnitude
+    (tomio's fast path for real 3d data and global transforms; complex data would use a slow pure-numpy spline).
+    """
     volume = tomio.asvolume(volume)
     if not np.iscomplexobj(volume):
         return warp(transform, volume, method="spline3")
     values = np.asarray(volume)
     magnitude = np.abs(values)
     phasor = np.divide(values, magnitude, out=np.zeros_like(values), where=magnitude > 0)
-    mag = warp(transform, tomio.Volume(magnitude, **volume.header), method="spline3")
-    pha = np.asarray(warp(transform, tomio.Volume(phasor, **volume.header), method="spline3"))
-    out = np.clip(np.asarray(mag), 0, None) * np.exp(1j * np.angle(pha))
+    header = volume.header
+    mag = warp(transform, tomio.Volume(magnitude, **header), method="spline3")
+    real = np.asarray(warp(transform, tomio.Volume(phasor.real, **header), method="spline3"))
+    imag = np.asarray(warp(transform, tomio.Volume(phasor.imag, **header), method="spline3"))
+    out = np.clip(np.asarray(mag), 0, None) * np.exp(1j * np.arctan2(imag, real))
     return tomio.Volume(out, **mag.header)
 
 
