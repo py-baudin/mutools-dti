@@ -29,6 +29,21 @@ def test_noise_estimation(rician):
     assert np.median(sigma2) == pytest.approx(sigma**2, rel=0.1)
 
 
+def test_rician_correction():
+    # exact Rice moments -> Gaussian variance and SNR; per-voxel stop: a voxel's result does not depend on the others
+    from scipy import stats
+
+    sigma, snr = 3.0, np.array([1.5, 3.0, 8.0, 25.0])
+    mean, var = stats.rice(snr, scale=sigma).stats(moments="mv")
+    var2, snr2 = denoise.rician_correction(mean, var)
+    assert np.allclose(snr2, snr, rtol=1e-3) and np.allclose(var2, sigma**2, rtol=1e-3)
+    for i in range(snr.size):
+        v, s = denoise.rician_correction(mean[i : i + 1], var[i : i + 1])
+        assert v[0] == var2[i] and s[0] == snr2[i]
+    v, s = denoise.rician_correction(np.array([5.0, 0.0]), np.array([0.0, 0.0]))  # zero variance: 0
+    assert np.all(v == 0) and np.all(s == 0)
+
+
 def test_foreground_mask():
     vol = np.zeros((10, 10, 4))
     vol[3:7, 3:7] = 100

@@ -120,31 +120,33 @@ def rician_correction(mean_r, var_r, niter=100, min_snr=1):
 
     Koay CG, Basser PJ. Analytically exact correction scheme for signal extraction from noisy magnitude MR
     signals. J Magn Reson 2006; 179:317-322.
+
+    Fixed-point iteration per voxel: a voxel stops when its new SNR^2 is close to the current one (`np.isclose`
+    defaults); it keeps the current SNR^2 and its correction factor.
     """
 
     def _khi(snr2):
-        # correction factor of the magnitude variance
-        return (
-            2
-            + snr2
-            - np.pi
-            / 8
-            * np.exp(-snr2 / 2)
-            * ((2 + snr2) * special.iv(0, snr2 / 4) + snr2 * special.iv(1, snr2 / 4)) ** 2
-        )
+        # correction factor of the magnitude variance; exp(-x/2) I_k(x/4)^2 = (exp(-x/4) I_k(x/4))^2: scaled
+        # Bessel functions (no overflow)
+        return 2 + snr2 - np.pi / 8 * ((2 + snr2) * special.i0e(snr2 / 4) + snr2 * special.i1e(snr2 / 4)) ** 2
 
     var_r = np.asarray(var_r)
     mean2_r = np.asarray(mean_r) ** 2
     mask = ~np.isclose(var_r, 0)
     snr2_r = mean2_r[mask] / var_r[mask]
 
-    snr2 = 1
+    snr2 = np.ones_like(snr2_r)
+    khi = np.empty_like(snr2_r)
+    active = np.arange(snr2_r.size)  # voxels not converged yet
     for _ in range(niter):
-        khi = _khi(np.clip(snr2, 0, 1000))
-        _snr2 = np.clip(khi * (1 + snr2_r) - 2, min_snr, np.inf)
-        if np.allclose(snr2, _snr2):
+        current = snr2[active]
+        khi[active] = _khi(np.clip(current, 0, 1000))
+        new = np.clip(khi[active] * (1 + snr2_r[active]) - 2, min_snr, np.inf)
+        done = np.isclose(new, current)
+        snr2[active[~done]] = new[~done]
+        active = active[~done]
+        if not active.size:
             break
-        snr2 = _snr2
 
     var = np.zeros_like(var_r)
     var[mask] = var_r[mask] / khi

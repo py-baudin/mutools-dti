@@ -203,3 +203,15 @@ float32 in LPCA (changes outputs for ~10 s).
   24 s / 6.5 GB); remaining time: threaded PCA ~15 s, merge loop ~6.6 s (single thread; reordering it would
   change the sums). Chain `p10a-E2` vs `p10a-E3`: all targets identical, both subjects; program wall times
   dataset 1 denoise 69 s (step 1: 90 s), register 35 s (step 1: 58 s; E3).
+- **E1 (2026-11-26)**: `rician_correction`: per-voxel fixed-point iteration (a voxel stops when `np.isclose(new,
+  current)`, keeps the current SNR² and its correction factor; before: all voxels until a global `allclose`);
+  `_khi` with `i0e`/`i1e` (`exp(-x/2) I_k(x/4)^2 = (i_ke(x/4))^2`: same formula, no overflow). New test
+  `test_rician_correction` (exact Rice moments → SNR and σ² within 1e-3; per-voxel independence; zero variance);
+  88 passed. On the captured calls of one denoise run: dataset 1 27 s → 1.7 s (24 calls), dataset 2 2.3 → 0.25 s;
+  σ² rel. change ≤ 7e-6, SNR ≤ 1.6e-5; all voxels converge in ≤ 21 iterations (median 4–5).
+  Chain `p10a-E1` vs `p10a-E2`: `dti_parsed` identical; every later target changes at rounding level
+  (`--p99 1e-3` passes) except: `transform.yml` (parameters ~1e-6 rel.), a few denoised voxels up to 5.6 % (the
+  quantized Rice SNR table: a σ² change of ~1e-6 moves them to the next bin; p99 4e-7), one voxel of dataset 1
+  tm100 changes NaN status in the FA/MD/RD/e* maps (fit masks identical: 25612, 25364, 24984, 24925). Medians
+  (dataset 1): FA tm100 0.26374 → 0.26375, tm400 0.31675 → 0.31678; MD, RD, wmean unchanged at 5 digits.
+  Program wall time dataset 1 denoise 69 → 50 s. New reference: `p10a-E1`.
