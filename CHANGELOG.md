@@ -69,6 +69,11 @@ the rewrite reaches parity.
   fitting zeros); new cause `not_converged` (fit stopped by the iteration limit; the voxel stays in `_mask`,
   metrics NaN). Cause codes from `negative_eigenvalue` on shifted by one (12, RPBM 13, 14): re-run
   `dti-tensor` before `dti-rpbm` on older outputs.
+- DOFS pair averaging (phase 10a, B6): weights (S_p / max_q S_q)^4 from the pair water maps smoothed over
+  their valid voxels (σ 3 mm), max over the valid pairs (was: the ratio to a per-voxel 99th percentile over
+  the pairs, NaN where one pair was invalid, then smoothed); new cause `swapped` (code 8, replaces
+  `weights`): a pair with 0 water while another valid pair has water is left out (never the last valid
+  pair). The weighted mean is defined wherever one pair is valid.
 
 ### Fixed (phase 8)
 - Voxels left in the tensor mask but not fitted (a non-positive direction) were written with FA 1, MD 0 and

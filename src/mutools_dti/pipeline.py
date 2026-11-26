@@ -253,8 +253,9 @@ def dofs(series_list, echo_times=None, field_strength=None, pairs=DOFS_PAIRS, me
     Invalid voxels (D24): twitches (b-min readouts of the first protocol: `|v| < 0.65 median` over the
     readouts) and the DOFS foreground mask are flagged; the b0 fit skips the invalid echoes (NaN) and fits the
     foreground voxels with at least `MIN_B0_ECHOES` valid echoes (the others inherit the first cause of their
-    echoes); a pair is invalid where one of its echoes is invalid, or clipped (`> DOFS_CLIP`); a direction
-    is invalid where all its pairs are (first cause of the pairs), or where the weighted mean is undefined.
+    echoes); a pair is invalid where one of its echoes is invalid, clipped (`> DOFS_CLIP`), or swapped
+    (0 water while another valid pair has water: `fw.swapped_pairs`); a direction is invalid where all its
+    pairs are (first cause of the pairs).
 
     Returns: water series (one per protocol: one image per direction, the weighted-mean water map, NaN where
     invalid; rows = the first-readout row of each direction; `invalid` = codes of the directions) and maps
@@ -375,27 +376,32 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
         if times is None:
             times = row_values([series.table[series.images[i]] for i in positions], "echo_time", series.name)
 
-        wmaps, pair_codes = [], []
-        for p, pair in enumerate(pairs):
+        wmaps, fmaps, ffmaps, pair_codes = [], [], [], []
+        for pair in pairs:
             wmap, fmap = fw.dofs(times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength)
-            ffmap = fw.make_ffmap(wmap, fmap, b0["fitmask"])  # foreground mask (B2)
+            ffmaps.append(fw.make_ffmap(wmap, fmap, b0["fitmask"]))  # foreground mask (B2)
             # invalid echoes of the pair, then clipping (outliers, "binning issues")
             pcode = iv.first_cause(codes[..., [positions[echo] for echo in pair]])
             iv.flag(pcode, (wmap > DOFS_CLIP) | (fmap > DOFS_CLIP), iv.Cause.CLIPPED)
             iv.flag(pcode, ~(np.isfinite(wmap) & np.isfinite(fmap)), iv.Cause.NO_DUALECHO)
-            wmap[pcode != 0] = np.nan
-            fmap[pcode != 0] = np.nan
             wmaps.append(wmap)
+            fmaps.append(fmap)
             pair_codes.append(pcode)
+        # water/fat swaps (never the last valid pair)
+        swapped = fw.swapped_pairs(wmaps, [pc != 0 for pc in pair_codes])
+        for p in range(len(pairs)):
+            iv.flag(pair_codes[p], swapped[p], iv.Cause.SWAPPED)
+            wmaps[p][pair_codes[p] != 0] = np.nan
+            fmaps[p][pair_codes[p] != 0] = np.nan
             prefix = DOFS_PAIR_NAME(protocol=series.name, pair=p + 1, idir=int(idir))
-            maps[prefix + "_wmap"] = volume(wmap)
-            maps[prefix + "_fmap"] = volume(fmap)
-            maps[prefix + "_ffmap"] = volume(ffmap)
+            maps[prefix + "_wmap"] = volume(wmaps[p])
+            maps[prefix + "_fmap"] = volume(fmaps[p])
+            maps[prefix + "_ffmap"] = volume(ffmaps[p])
 
         pair_codes = np.stack(pair_codes, axis=-1)
         avg = fw.average_pairs(wmaps, [pc != 0 for pc in np.moveaxis(pair_codes, -1, 0)], spacing)
         dcode = np.where(np.all(pair_codes != 0, axis=-1), iv.first_cause(pair_codes), 0).astype(iv.DTYPE)
-        iv.flag(dcode, ~np.isfinite(avg["weighted_mean"]), iv.Cause.WEIGHTS)
+        LOGGER.debug("%s idir %d: swapped pairs %s", series.name, idir, [int(s.sum()) for s in swapped])
         prefix = DOFS_DIR_NAME(protocol=series.name, idir=int(idir))
         maps[prefix + "_wmap_mean"] = volume(avg["mean"])
         for p, weight in enumerate(avg["weights"]):

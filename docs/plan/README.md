@@ -9,7 +9,9 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-26)
-- Phase 10a step 3: next: DOFS weighted averaging revised (B6); reference snapshot `p10a-E6` (`DATA_ROOT`).
+- **Phase 10a B6 implemented but MUST BE VALIDATED by the user before going further** (FA +0.001 to +0.007
+  on dataset 1, mostly fatty voxels with a water/fat swap: open question in phase-10a.md, B6). Candidate
+  reference `p10a-B6`; last adopted reference `p10a-E6` (`DATA_ROOT`).
 - Phase 10 done (2026-11-24): registration on by default, rigid per protocol (D26), chosen downstream in the muscle ROI; next phase 10a. Scripts: `DATA_ROOT\parity\compare_registration.py`, `run_phase10.sh`, `compare_downstream.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
@@ -124,7 +126,9 @@ commit; the commit message names the step.
   - E2 LPCA patches chunked + threads: done (2026-11-26), identical; LPCA 3× faster, peak memory 7.7 → 2.4 GB
   - E1 Rician correction per-voxel convergence: done (2026-11-26), 16× faster; rounding-level change (FA ±3e-5), new reference `p10a-E1`
   - E6 tensor non-convergence: done (2026-11-26), zero signals → `bad_signal`, new cause `not_converged` (user: both); 108–176 fewer valid voxels per protocol (dataset 1), FA ±0.0003; new reference `p10a-E6`
-- DOFS weighted averaging revised (incl. B6; user 2026-11-23): todo
+- DOFS weighted averaging revised (incl. B6; user 2026-11-23): in progress (2026-11-26), implemented
+  (swap rule, Führes-style weights, cause `swapped`); **blocked (on user validation of the FA change in fatty
+  voxels)**
 
 ## Phase 10b — [Replace fwqpbo](phase-10b.md)
 - Method chosen with the user (new, not `~ndixon`): todo

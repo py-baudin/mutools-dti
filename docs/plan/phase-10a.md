@@ -244,3 +244,38 @@ float32 in LPCA (changes outputs for ~10 s).
   (`medians.py` wmean median rises, e.g. tm100 1003 → 1052: the DOFS maps are identical, the fit mask lost
   low-signal voxels.) Left as is: a few converged valid voxels still have max|D| 0.026–0.038 mm²/s (low signal;
   metrics clipped at `DIFF_MAX`). New reference: `p10a-E6`.
+- **B6 DOFS pair averaging (2026-11-26) — TO VALIDATE (user) before going further.**
+  Intent: the Fuehres et al. MRM 2023 paper was not found; related work of the same group (Gadjimuradov,
+  Führes, Laun et al., MRM 2022, liver DWI) is weighted averaging against signal dropout: smooth weight maps
+  relative to the best repetition, raised to a power. Diagnosis on `p10a-E6` (dataset 1; scripts
+  `DATA_ROOT\parity\b6_stats.py`, `b6_zeros.py`): NaN weights (99th percentile over 3 pairs) on 0–42
+  direction-voxels per protocol only (`weights` cause 0–35); no negative pair water; ~15 % of direction-voxels
+  with 1–2 valid pairs. Main failure: **water/fat swaps**, pair water exactly 0 while the other pairs have
+  water (> 50) in up to 10 % of voxels (tm100: pair 1 9.2 %, pair 2 1.8 %, pair 3 9.8 %), in fatty voxels
+  (b0 ff median 0.7; pair fat 3–5× the other pairs' water). The old weights (smoothed ratio, power 4) handle
+  them only partly (weighted mean 0.58–1.98× the other pairs, p5–p95) and favour the locally brightest pair.
+  **User (2026-11-26): B6 fix + Führes-style weights + swap rule; a single valid pair is kept.**
+  Implementation: `fw.swapped_pairs` (water 0 and another valid pair > 0; never the last valid pair; all-zero
+  voxels kept); `fw.average_pairs`: weight (Ŝ_p / max_q Ŝ_q)^4, Ŝ_p = pair map smoothed over its valid
+  voxels (`smooth_valid`, σ 3 mm), max over the valid pairs, equal weights where all Ŝ are 0; weighted mean
+  defined wherever one pair is valid. Cause `swapped` = 8 replaces `weights` (later codes unchanged; pair
+  maps only: a direction never becomes invalid by a swap). Tests: `test_average_pairs` exact weights, new
+  `test_average_pairs_flat_and_single`, `test_swapped_pairs` (91 passed).
+  Chain `p10a-B6` vs `p10a-E6`: upstream targets identical except `labels_invalid.txt`; dataset 2 identical.
+  Dataset 1 (`b6_compare.py`, `b6_fa.py`, `b6_dirs.py`): 25k–44k swapped pair-voxels per protocol, spread
+  evenly over the diffusion directions (half at b-min); where removed, the direction's water +9 % (tm100) to
+  +18 % (tm400); `weights` voxels gone.
+
+  | protocol | valid E6 → B6 | FA median | MD | RD |
+  |---|---|---|---|---|
+  | tm100 | 21089 → 21395 | 0.26400 → 0.27121 | 1.4357 → 1.4322 | 1.2313 → 1.2247 |
+  | tm200 | 22371 → 22136 | 0.28403 → 0.28501 | 1.3516 → 1.3491 | 1.1375 → 1.1328 |
+  | tm300 | 21837 → 21702 | 0.30330 → 0.30676 | 1.3052 → 1.3037 | 1.0814 → 1.0784 |
+  | tm400 | 22280 → 22163 | 0.31662 → 0.32068 | 1.2562 → 1.2538 | 1.0276 → 1.0215 |
+
+  Voxels valid in both: with a swapped pair (~10 %, b0 ff ~0.6) FA rises most (tm100 0.387 → 0.417, tm300
+  0.370 → 0.393); without (b0 ff ~0.07) +0.0014 to +0.0046 (new weights only). **Open question**: removing
+  zero-water outliers should lower FA (less noise), not raise it; possible cause: the remaining pairs of
+  fatty voxels hold the opposite swap (fat as water), not detected. To validate: look at fatty voxels (maps /
+  overview figure), decide whether to keep the change or adjust it. Candidate reference: `p10a-B6`
+  (not adopted until validated).

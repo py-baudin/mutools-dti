@@ -4,8 +4,8 @@ Burakiewicz J, Hooijmans MT, Webb AG, Verschuuren JJGM, Niks EH, Kan HE. Improve
 skeletal muscle DTI using a magnitude-based dixon method. Magn Reson Med 2018; 79:152-159.
 
 Port of the old mutools_dti.dofs, used paths only (no chemical-shift B0 correction: `apply_b0_correction`
-was always False). Behaviours of the old code still kept are marked `PARITY:` (fwqpbo `r2_max`: phase 10b;
-pair weights, B6: DOFS weighted averaging step of phase 10a).
+was always False). Behaviours of the old code still kept are marked `PARITY:` (fwqpbo `r2_max`: phase 10b).
+Pair averaging revised in phase 10a (B6): swap rule, weights from the smoothed pair maps.
 """
 
 import numpy as np
@@ -149,35 +149,53 @@ def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_
     return wmap, fmap
 
 
-def average_pairs(wmaps, invalid, spacing):
-    """mean and weighted mean of the water maps of several echo pairs (similar to Fuehres et al., MRM 2023)
-
-    wmaps: list of water maps (one per pair); invalid: list of bool masks of the invalid voxels of each pair
-    (excluded, D24; 0 is a valid water value); spacing: voxel size (weights smoothed with sigma = 3 mm).
-    Returns {"mean": ..., "weights": [...], "weighted_mean": ...}; NaN where every pair is invalid.
-    """
-    spacing = np.asarray(spacing)
+def swapped_pairs(wmaps, invalid):
+    """water/fat swaps: a pair whose water is 0 while another valid pair has water > 0 (the dual-echo
+    separation gave all the signal to fat). Never the last valid pair; where every valid pair has 0 water,
+    nothing is flagged. Returns one bool mask per pair."""
     wmaps = np.array([np.where(np.asarray(bad, dtype=bool), np.nan, wmap) for wmap, bad in zip(wmaps, invalid)])
-    missing = np.isnan(wmaps)
-    wmask = np.ma.masked_array(wmaps, missing)
-    none = np.all(missing, axis=0)
+    with np.errstate(invalid="ignore"):
+        positive = np.any(wmaps > 0, axis=0)
+        return [(wmap == 0) & positive for wmap in wmaps]
 
-    mean = np.ma.mean(wmask, axis=0).filled(np.nan)
 
-    # PARITY (B6): 99th percentile over the pairs (~max, NaN if one pair is NaN)
-    norm = np.percentile(wmaps, 99, axis=0)
-    weights = []
-    for p in range(len(wmaps)):
-        tmp = wmaps[p] / norm
-        v = np.where(np.isnan(tmp), 0, tmp)
-        vv = ndimage.gaussian_filter(v, sigma=3 / spacing)
-        w = np.where(np.isnan(tmp), 0.0, 1.0)
-        ww = ndimage.gaussian_filter(w, sigma=3 / spacing)
-        ww[ww == 0] = np.nan
-        weights.append(vv / ww)
+def smooth_valid(arr, valid, sigma):
+    """Gaussian smoothing over the `valid` voxels only (normalized convolution); NaN where no valid voxel
+    is in reach"""
+    num = ndimage.gaussian_filter(np.where(valid, arr, 0.0), sigma=sigma)
+    den = ndimage.gaussian_filter(valid.astype(float), sigma=sigma)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(den > 0, num / den, np.nan)
 
-    _weights = np.array(weights)
-    _weights[_weights == 0] = 1e-5
-    weighted = np.ma.average(wmask, axis=0, weights=_weights**4).filled(np.nan)
-    weighted[none] = np.nan
-    return {"mean": mean, "weights": weights, "weighted_mean": weighted}
+
+def average_pairs(wmaps, invalid, spacing, sigma=3.0, power=4):
+    """mean and weighted mean of the water maps of several echo pairs
+
+    Weighted averaging against signal dropouts (as in the liver DWI work of Führes, Gadjimuradov et al.): the
+    weight of pair p is (S_p / max_q S_q) ** power, where S_p is the water map of pair p smoothed over its
+    valid voxels (Gaussian, `sigma` mm) and the max runs over the pairs valid in the voxel; equal weights
+    where every S_q is 0.
+    wmaps: list of water maps (one per pair); invalid: list of bool masks of the invalid voxels of each pair
+    (excluded, D24; 0 is a valid water value); spacing: voxel size (mm).
+    Returns {"mean": ..., "weights": [relative weights S_p / max_q S_q, NaN where pair p is invalid],
+    "weighted_mean": ...}; NaN where every pair is invalid (and only there).
+    """
+    sigma = sigma / np.asarray(spacing, dtype=float)
+    valid = np.array([~np.asarray(bad, dtype=bool) & np.isfinite(wmap) for wmap, bad in zip(wmaps, invalid)])
+    wmaps = np.where(valid, np.array(wmaps, dtype=float), np.nan)
+    none = ~np.any(valid, axis=0)
+    count = np.maximum(valid.sum(axis=0), 1)
+
+    mean = np.where(none, np.nan, np.nansum(wmaps, axis=0) / count)
+
+    smoothed = np.array([np.where(v, smooth_valid(w, v, sigma), np.nan) for w, v in zip(wmaps, valid)])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        norm = np.nanmax(np.where(valid, smoothed, -np.inf), axis=0)
+        relative = np.where(valid, np.maximum(smoothed / norm, 0), np.nan)  # (no negative water seen)
+    flat = valid & (norm <= 0)  # every valid pair smoothed to 0: equal weights
+    relative[flat] = 1.0
+    weights = np.where(valid, relative, 0.0) ** power
+    total = weights.sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        weighted = np.where(none, np.nan, np.nansum(weights * np.nan_to_num(wmaps), axis=0) / total)
+    return {"mean": mean, "weights": list(relative), "weighted_mean": weighted}

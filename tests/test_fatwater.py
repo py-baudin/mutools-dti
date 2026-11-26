@@ -87,13 +87,44 @@ def test_average_pairs():
     assert mean[3, 3, 1] == pytest.approx(105.0)  # (100 + 110) / 2
     assert np.isnan(mean[7, 7, 2]) and np.isnan(out["weighted_mean"][7, 7, 2])
     assert len(out["weights"]) == 3
-    # weighted mean between the extreme values, and the masked values excluded
+    # weighted mean between the extreme values, and the masked values excluded; defined wherever a pair is
     wm = out["weighted_mean"]
+    assert np.array_equal(np.isfinite(wm), np.isfinite(mean))
     ok = np.isfinite(wm)
     assert np.all((wm[ok] >= -1e-9) & (wm[ok] <= 110 + 1e-9))
     assert 100 <= wm[3, 3, 1] <= 110
+    # constant maps: weights (90/110, 100/110, 1) ** 4 away from the special voxels
+    w = np.array([100, 110, 90]) / 110.0
+    assert wm[11, 0, 2] == pytest.approx(np.sum(w**4 * [100, 110, 90]) / np.sum(w**4))
+    assert out["weights"][1][11, 0, 2] == pytest.approx(1.0) and np.isnan(out["weights"][2][3, 3, 1])
     # inputs unchanged
     assert np.isnan(wmaps[0][0, 0, 0]) and wmaps[1][5, 5, 1] == 0
+
+
+def test_average_pairs_flat_and_single():
+    shape = (6, 6, 2)
+    wmaps = [np.zeros(shape), np.zeros(shape), np.full(shape, 50.0)]
+    invalid = [np.zeros(shape, bool), np.zeros(shape, bool), np.ones(shape, bool)]
+    out = dofs.average_pairs(wmaps, invalid, spacing=(1.0, 1.0, 1.0))
+    assert np.all(out["weighted_mean"] == 0)  # every valid pair 0: equal weights, no NaN
+    invalid = [np.ones(shape, bool), np.ones(shape, bool), np.zeros(shape, bool)]
+    out = dofs.average_pairs(wmaps, invalid, spacing=(1.0, 1.0, 1.0))
+    assert np.all(out["weighted_mean"] == 50)  # one valid pair: its value
+
+
+def test_swapped_pairs():
+    shape = (4, 4, 2)
+    wmaps = [np.full(shape, 100.0), np.full(shape, 90.0), np.full(shape, 80.0)]
+    invalid = [np.zeros(shape, bool) for _ in range(3)]
+    wmaps[0][0, 0, 0] = 0  # swap: flagged
+    wmaps[0][1, 1, 0] = wmaps[1][1, 1, 0] = wmaps[2][1, 1, 0] = 0  # all zero: kept
+    wmaps[2][2, 2, 0] = 0  # zero, other pairs invalid: last valid pair, kept
+    invalid[0][2, 2, 0] = invalid[1][2, 2, 0] = True
+    wmaps[1][3, 3, 1] = 0  # zero, one other valid pair with water: flagged
+    invalid[0][3, 3, 1] = True
+    swapped = dofs.swapped_pairs(wmaps, invalid)
+    assert [int(s.sum()) for s in swapped] == [1, 1, 0]
+    assert swapped[0][0, 0, 0] and swapped[1][3, 3, 1]
 
 
 def test_foreground_mask():
