@@ -3,11 +3,14 @@
 Manjón JV, Coupé P, Concha L, Buades A, Collins DL, Robles M. Diffusion Weighted Image Denoising Using
 Overcomplete Local PCA. PLoS ONE 2013; 8:e73021.
 
-The patch stage is vectorized (one batched eigen-decomposition, zero-padded sliding windows); patch
+The patch stage is vectorized (batched eigen-decompositions over chunks of patches, run in threads; zero-padded
+sliding windows); patch
 contributions are merged in the order of the old per-patch loop, so results match it to rounding (~1e-15).
 """
 
 import itertools
+import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
@@ -188,13 +191,16 @@ def lpca_denoising(
     return [0 * np.asarray(vol) + voldn for vol, voldn in zip(volumes, denoised)]
 
 
-def lpca_patches(mags, sigma2, patch=4, coeff=2.3, exclude=None):
+def lpca_patches(mags, sigma2, patch=4, coeff=2.3, exclude=None, workers=None, chunk=1024):
     """patch stage of LPCA (before the Rician correction): mags (nvol, x, y, z) -> (nvol, x, y, z)
 
     One patch per voxel (patch^3 voxels, clipped at the volume bounds); PCA of each patch, components with
     eigenvalue <= coeff^2 * sigma2(voxel) discarded; patches merged with weights 1 / (1 + n_kept).
     exclude: bool mask of voxels left out of every patch, as the voxels outside the volume (zero column, not
     counted); NaN at these voxels (no contribution).
+    workers: threads of the PCA stage (default: os.cpu_count(); LAPACK and matmul release the GIL);
+    chunk: about that many patches per task (slabs along the first axis). Same per-patch operations and same
+    merge order whatever the chunking: identical results.
     """
     mags = np.asarray(mags, dtype=float)
     nvol, shape = mags.shape[0], mags.shape[1:]
@@ -208,25 +214,46 @@ def lpca_patches(mags, sigma2, patch=4, coeff=2.3, exclude=None):
         inside[np.asarray(exclude, dtype=bool)] = 0
         mags = mags * inside
 
-    # patches (npatch, nvol, size), zero outside the volume and at the excluded voxels; n: voxels counted
+    # patch windows (nvol, x, y, z, *window), zero outside the volume and at the excluded voxels (a view: each
+    # chunk copies its own patches); n: voxels counted
     padded = np.pad(mags, [(0, 0)] + [(lo, hi)] * ndim)
-    patches = sliding_window_view(padded, window, axis=tuple(range(1, ndim + 1)))
-    patches = patches.reshape(nvol, -1, size).transpose(1, 0, 2)
+    windows = sliding_window_view(padded, window, axis=tuple(range(1, ndim + 1)))
     valid = sliding_window_view(np.pad(inside, [(lo, hi)] * ndim), window).reshape(-1, size)
     n = np.maximum(valid.sum(axis=1), 1)
+    threshold = (coeff**2 * np.asarray(sigma2)).ravel()
 
-    # PCA of each patch (correlation with the transpose trick), thresholding, forward/backward projection
-    corrs = patches @ patches.transpose(0, 2, 1) / n[:, None, None]
-    ds, ws = np.linalg.eigh(corrs)
-    keep = ds > (coeff**2 * sigma2.ravel())[:, None]
-    coefs = (ws.transpose(0, 2, 1) @ patches) * keep[:, :, None]
-    filtered = ws @ coefs  # (npatch, nvol, size)
-    del patches, coefs, corrs
+    # PCA of each patch (correlation with the transpose trick), thresholding, forward/backward projection;
+    # patches in slabs along the first axis (a slab = a contiguous range of patch indices)
+    npatch = int(np.prod(shape))
+    per_row = npatch // shape[0]
+    filtered = np.empty((npatch, nvol, size))
+    nkept = np.empty(npatch, dtype=int)
+
+    def pca(rows):
+        part = slice(rows.start * per_row, rows.stop * per_row)
+        patches = windows[:, rows].reshape(nvol, -1, size).transpose(1, 0, 2)
+        corrs = patches @ patches.transpose(0, 2, 1) / n[part, None, None]
+        ds, ws = np.linalg.eigh(corrs)
+        keep = ds > threshold[part, None]
+        coefs = (ws.transpose(0, 2, 1) @ patches) * keep[:, :, None]
+        filtered[part] = ws @ coefs  # (patches, nvol, size)
+        nkept[part] = keep.sum(axis=1)
+
+    step = max(1, chunk // per_row)
+    slabs = [slice(i, min(i + step, shape[0])) for i in range(0, shape[0], step)]
+    workers = os.cpu_count() if workers is None else workers
+    if workers > 1 and len(slabs) > 1:
+        with ThreadPoolExecutor(min(workers, len(slabs))) as pool:
+            list(pool.map(pca, slabs))
+    else:
+        for rows in slabs:
+            pca(rows)
 
     # merge: each voxel sums its contributions in increasing patch (center) order, as the old loop,
     # i.e. in decreasing offset order within the patch
-    weights = 1 / (1 + keep.sum(axis=1))
-    filtered = (filtered * weights[:, None, None]).reshape(shape + (nvol,) + window)
+    weights = 1 / (1 + nkept)
+    filtered *= weights[:, None, None]
+    filtered = filtered.reshape(shape + (nvol,) + window)
     wvalid = (valid * weights[:, None]).reshape(shape + window)
     acc = np.zeros((nvol,) + tuple(s + patch - 1 for s in shape))
     norm = np.zeros(acc.shape[1:])

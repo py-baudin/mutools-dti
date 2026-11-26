@@ -74,6 +74,17 @@ def test_lpca_patches_vs_loop():
     assert np.allclose(new, ref, rtol=1e-12, atol=0)
 
 
+def test_lpca_patches_chunks_identical():
+    # E2: chunking and threads do not change the result (bitwise)
+    mags = add_noise(phantom(shape=(9, 8, 5)), 10.0, rician=True)
+    sigma2 = np.full(mags.shape[1:], 100.0)
+    sigma2[:4] = 400.0
+    ref = denoise.lpca_patches(mags, sigma2, coeff=1.3, workers=1, chunk=10**6)
+    for workers, chunk in [(1, 1), (4, 1), (4, 80), (3, 100)]:
+        new = denoise.lpca_patches(mags, sigma2, coeff=1.3, workers=workers, chunk=chunk)
+        assert np.array_equal(new, ref, equal_nan=True)
+
+
 @pytest.mark.parametrize("complex_data", [False, True])
 def test_lpca_reduces_error(complex_data):
     truth = phantom()

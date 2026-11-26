@@ -194,3 +194,12 @@ float32 in LPCA (changes outputs for ~10 s).
   printed digits. Timing (`pipeline.register`, dataset 1, machine loaded: absolute times ~3× step 1):
   resample 136 → 15 s, register 170 → 32 s. New reference: `p10a-E3`. (`parity/bench_stages.py`: `load_target`
   passes `format.yml`, required since C2.)
+- **E2 (2026-11-26)**: `lpca_patches(workers=None, chunk=1024)`: PCA stage (correlations, `eigh`, projections)
+  on slabs along the first axis (about `chunk` patches each, copied from the sliding-window view), run in a
+  `ThreadPoolExecutor` (`os.cpu_count()` threads); results written into one `filtered` array; merge unchanged
+  (weights applied in place). Bitwise identical for any chunking and number of threads (new test
+  `test_lpca_patches_chunks_identical`; 87 passed). Bench (42 volumes 96×96×9, one call, machine loaded):
+  70 s / 7.7 GB peak → 1 thread 68 s / 2.3 GB, 12 threads 23 s / 2.4 GB (chunk 864: 23.5 s / 2.4 GB; 8000:
+  24 s / 6.5 GB); remaining time: threaded PCA ~15 s, merge loop ~6.6 s (single thread; reordering it would
+  change the sums). Chain `p10a-E2` vs `p10a-E3`: all targets identical, both subjects; program wall times
+  dataset 1 denoise 69 s (step 1: 90 s), register 35 s (step 1: 58 s; E3).
