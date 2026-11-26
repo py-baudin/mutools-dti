@@ -452,9 +452,10 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
     mask: voxels fitted, from the b-min image: "positive": voxels > 0 (enough when the background is zero or
         negative, e.g. DOFS water maps); "otsu": also above the Otsu threshold of its positive voxels (images
         with a positive noise background, e.g. ParaVision magnitude images).
-    Invalid voxels (D24): a voxel is fitted only if all its images are valid (`series.invalid`) and positive;
-    `<protocol>_invalid` holds the first cause of each voxel (images, then `bad_signal`, `below_otsu`,
-    `negative_eigenvalue`); `_mask` = the fitted voxels; metrics NaN at every invalid voxel.
+    Invalid voxels (D24): a voxel is fitted only if all its images are valid (`series.invalid`) and positive
+    (a zero signal: `bad_signal`, E6); `<protocol>_invalid` holds the first cause of each voxel (images, then
+    `bad_signal`, `below_otsu`, `not_converged`, `negative_eigenvalue`); `_mask` = the fitted voxels (tensor,
+    S0, residual maps there, converged or not); metrics NaN at every invalid voxel.
     Returns maps {name: volume}, names `<protocol>_<map>` (old names); `_lsq` maps with `return_lsq`.
     """
     from . import tensor
@@ -485,8 +486,9 @@ def fit_tensor(series_list, return_lsq=False, mask="positive"):
         LOGGER.info("Tensor fit: %d voxels; excluded: %s", fitted.sum(), iv.counts(codes))
 
         fit = tensor.tensor_calc(vols, bmat, mask=fitted, return_lsq=return_lsq)
-        S0, D, resid = fit[-3:]
+        S0, D, resid, converged = fit[-4:]
         metrics, valid = tensor.dti_metrics(D, fitted)
+        iv.flag(codes, fitted & ~converged, iv.Cause.NOT_CONVERGED)
         iv.flag(codes, fitted & ~valid, iv.Cause.NEGATIVE_EIGENVALUE)
         bad = codes != 0
 

@@ -28,14 +28,12 @@ def fill_volume(values, mask):
     return arr
 
 
-LOG_FLOOR = 0.01  # zero signals in the log-linear initial guess: this fraction of the voxel's largest signal
-
-
 def fittable(S):
-    """voxels of a signal stack (N, ...) that can be fitted: finite, non-negative, some signal > 0"""
+    """voxels of a signal stack (N, ...) that can be fitted: every signal finite and > 0 (a zero signal is
+    fitted only by an infinite diffusivity: the fit diverges; E6, user 2026-11-26)"""
     S = np.asarray(S)
     with np.errstate(invalid="ignore"):
-        return np.all(np.isfinite(S) & (S >= 0), axis=0) & np.any(S > 0, axis=0)
+        return np.all(np.isfinite(S) & (S > 0), axis=0)
 
 
 def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxiter=100):
@@ -49,16 +47,15 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
     Args:
         volumes: sequence of N diffusion-weighted volumes (same shape)
         bmatrices: (N, 6) b-matrices, row format
-        mask: voxels to fit (default: all); voxels with a negative or non-finite signal, or no positive signal,
-            are excluded. A zero signal is fitted (user, 2026-11-24): only the log-linear initial guess
-            replaces it by `LOG_FLOOR` times the voxel's largest signal.
+        mask: voxels to fit (default: all); voxels with a signal not finite or not > 0 are excluded (`fittable`)
         return_lsq: also return the log-linear estimates
         tol: a voxel stops when the relative decrease of its cost is below `tol`
         maxiter: maximum number of iterations
 
     Returns:
-        S0 (shape), D (shape + (6,)), resid (shape): relative L2 residual |S - fit| / |S|;
-        0 outside the fitted voxels. With `return_lsq`: (S0_lsq, D_lsq, S0, D, resid).
+        S0 (shape), D (shape + (6,)), resid (shape): relative L2 residual |S - fit| / |S|, converged (shape,
+        bool: fitted and stopped before `maxiter`); 0 outside the fitted voxels.
+        With `return_lsq`: (S0_lsq, D_lsq, S0, D, resid, converged).
     """
     S = np.asarray(volumes, dtype=float)
     bmat = np.asarray(bmatrices, dtype=float)
@@ -71,15 +68,14 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
     mask = (np.asarray(mask) > 0) & fittable(S)
     S = S[:, mask]
 
-    # log-linear least squares (initial guess; zeros floored)
+    # log-linear least squares (initial guess)
     B = np.block([[-bmat[:, :3], -2 * bmat[:, 3:], np.ones((ndir, 1))]])
-    floor = LOG_FLOOR * np.max(S, axis=0)
-    alpha, *_ = np.linalg.lstsq(B, np.log(np.maximum(S, floor)), rcond=None)
+    alpha, *_ = np.linalg.lstsq(B, np.log(S), rcond=None)
     D_lsq = alpha[:6]
     S0_lsq = np.exp(alpha[-1])
 
     # non-linear least squares: Levenberg-Marquardt per voxel
-    D, S0, nit = _fit_lm(S, bmat, D_lsq, S0_lsq, tol=tol, maxiter=maxiter)
+    D, S0, nit, converged = _fit_lm(S, bmat, D_lsq, S0_lsq, tol=tol, maxiter=maxiter)
     LOGGER.info("Tensor fit (%d voxels): %d iterations", S.shape[1], nit)
 
     b2mat = np.c_[bmat[:, :3], 2 * bmat[:, 3:]]
@@ -89,7 +85,7 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
     def fill_tensor(D):
         return np.stack([fill_volume(D[i], mask) for i in range(6)], axis=-1)
 
-    out = (fill_volume(S0, mask), fill_tensor(D), fill_volume(resid, mask))
+    out = (fill_volume(S0, mask), fill_tensor(D), fill_volume(resid, mask), fill_volume(converged, mask))
     if return_lsq:
         return (fill_volume(S0_lsq, mask), fill_tensor(D_lsq)) + out
     return out
@@ -98,7 +94,7 @@ def tensor_calc(volumes, bmatrices, mask=None, return_lsq=False, tol=1e-10, maxi
 def _fit_lm(S, bmat, D, S0, tol=1e-10, maxiter=100):
     """Levenberg-Marquardt (Marquardt scaling) of S = S0 exp(-b:D), all voxels at once
 
-    S: (N, V) signal; D: (6, V), S0: (V,) initial values. Returns D, S0, number of iterations.
+    S: (N, V) signal; D: (6, V), S0: (V,) initial values. Returns D, S0, number of iterations, converged (V,).
     """
     b2mat = np.c_[bmat[:, :3], 2 * bmat[:, 3:]]  # (N, 6)
     x = np.concatenate([D, S0[np.newaxis]]).T.copy()  # (V, 7)
@@ -133,7 +129,8 @@ def _fit_lm(S, bmat, D, S0, tol=1e-10, maxiter=100):
         xnew = xa + step
         new = cost_at(xnew, S[idx], b2mat)
         better = np.isfinite(new) & (new <= current[idx])
-        decrease = (current[idx] - new) / np.maximum(current[idx], 1e-300)
+        with np.errstate(over="ignore", invalid="ignore"):  # rejected steps (non-finite cost)
+            decrease = (current[idx] - new) / np.maximum(current[idx], 1e-300)
         acc = idx[better]
         x[acc] = xnew[better]
         lam[acc] = np.maximum(lam[acc] / 10, 1e-12)
@@ -147,12 +144,13 @@ def _fit_lm(S, bmat, D, S0, tol=1e-10, maxiter=100):
         active[idx[done]] = False
     if active.any():
         LOGGER.warning("Tensor fit: %d voxel(s) not converged after %d iterations", active.sum(), maxiter)
-    return x[:, :6].T, x[:, 6], nit
+    return x[:, :6].T, x[:, 6], nit, ~active
 
 
 def cost_at(x, S, b2mat):
-    """sum of squared residuals per voxel (x: (v, 7), S: (v, N))"""
-    return np.sum((S - x[:, 6:] * np.exp(-x[:, :6] @ b2mat.T)) ** 2, axis=1)
+    """sum of squared residuals per voxel (x: (v, 7), S: (v, N)); inf where a trial step overflows"""
+    with np.errstate(over="ignore", invalid="ignore"):
+        return np.sum((S - x[:, 6:] * np.exp(-x[:, :6] @ b2mat.T)) ** 2, axis=1)
 
 
 def otsu_threshold(values, nbins=256):

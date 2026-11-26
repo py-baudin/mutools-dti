@@ -40,12 +40,12 @@ def test_tensor_calc_noise_free():
     S0 = np.full((2, 4), 100.0)
     S = signal(S0, D, bmat)
 
-    S0_lsq, D_lsq, S0_fit, D_fit, resid = tensor.tensor_calc(S, bmat, return_lsq=True)
+    S0_lsq, D_lsq, S0_fit, D_fit, resid, converged = tensor.tensor_calc(S, bmat, return_lsq=True)
     assert np.allclose(D_lsq, D, rtol=0, atol=1e-12)
     assert np.allclose(S0_lsq, S0, rtol=1e-12)
     assert np.allclose(D_fit, D, rtol=1e-6, atol=1e-9)
     assert np.allclose(S0_fit, S0, rtol=1e-6)
-    assert np.all(resid < 1e-6)
+    assert np.all(resid < 1e-6) and converged.all()
 
 
 def test_tensor_calc_mask():
@@ -54,10 +54,11 @@ def test_tensor_calc_mask():
     S = signal(np.full((2, 2), 100.0), D, bmat)
     S[3, 1, 1] = -1  # negative signal: excluded
     mask = np.array([[True, False], [True, True]])
-    S0, D_fit, resid = tensor.tensor_calc(S, bmat, mask=mask)
+    S0, D_fit, resid, converged = tensor.tensor_calc(S, bmat, mask=mask)
     assert S0[0, 1] == 0 and S0[1, 1] == 0
     assert np.all(D_fit[0, 1] == 0) and np.all(D_fit[1, 1] == 0)
     assert np.allclose(D_fit[mask & (S0 > 0)], D[mask & (S0 > 0)], atol=1e-9)
+    assert converged.tolist() == [[True, False], [True, False]]
 
     with pytest.raises(ValueError):
         tensor.tensor_calc(S, bmat[:-1])
@@ -71,7 +72,7 @@ def test_tensor_calc_low_signal_noisy():
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 500)
     S0 = rng.uniform(10, 50, 500)
     S = signal(S0, D, bmat) + rng.normal(0, 0.5, (len(bmat), 500))
-    S0_lsq, D_lsq, S0_fit, D_fit, resid = tensor.tensor_calc(S, bmat, return_lsq=True)
+    S0_lsq, D_lsq, S0_fit, D_fit, resid, converged = tensor.tensor_calc(S, bmat, return_lsq=True)
 
     # least-squares optimum: the cost is lower than at the log-linear estimate and at the truth
     def cost(S0_, D_):
@@ -80,9 +81,10 @@ def test_tensor_calc_low_signal_noisy():
     assert np.all(cost(S0_fit, D_fit) <= cost(S0_lsq, D_lsq) * (1 + 1e-9))
     assert np.all(cost(S0_fit, D_fit) <= cost(S0, D) * (1 + 1e-9))
     assert np.median(np.abs(D_fit - D)) < 1e-4
+    assert converged.all()
 
     # voxel independence: fitting a subset gives the same values
-    _, D_sub, _ = tensor.tensor_calc(S[:, :50], bmat)
+    _, D_sub, _, _ = tensor.tensor_calc(S[:, :50], bmat)
     assert np.allclose(D_sub, D_fit[:50], rtol=0, atol=1e-12)
 
 
@@ -165,23 +167,35 @@ def test_pipeline_fit_tensor():
 
 
 def test_tensor_calc_zero_signal():
-    """a zero signal is a value (user, 2026-11-24): fitted, only the initial guess floors it"""
+    """E6 (user, 2026-11-26): a zero signal is not fitted (only D -> inf fits it: the fit diverges)"""
     bmat = directions()[:7]
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 3)
     S = signal(np.full(3, 100.0), D, bmat)
     S[3, 1] = 0.0  # one direction of voxel 1
-    S[:, 2] = 0.0  # no signal at all: not fitted
-    S0, Dfit, resid = tensor.tensor_calc(S, bmat)
-    assert np.allclose(Dfit[0], D[0], atol=1e-9)
-    assert S0[1] > 0 and np.all(np.isfinite(Dfit[1])) and resid[1] > 0
-    assert S0[2] == 0 and np.all(Dfit[2] == 0)
-    assert tensor.fittable(S).tolist() == [True, True, False]
+    S[:, 2] = 0.0  # no signal at all
+    assert tensor.fittable(S).tolist() == [True, False, False]
+    S0, Dfit, resid, converged = tensor.tensor_calc(S, bmat)
+    assert np.allclose(Dfit[0], D[0], atol=1e-9) and converged[0]
+    assert np.all(S0[1:] == 0) and np.all(Dfit[1:] == 0) and not converged[1:].any()
     S[2, 0] = np.nan
     assert not tensor.fittable(S)[0]
 
 
-def test_pipeline_fit_tensor_invalid():
-    """B9 / D24: voxels with an invalid or unusable image (any direction) are not fitted, NaN metrics"""
+def test_tensor_calc_not_converged():
+    """E6: voxels stopped by `maxiter` are reported (converged False)"""
+    rng = np.random.default_rng(0)
+    bmat = directions()
+    D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 20)
+    S = signal(np.full(20, 30.0), D, bmat) + rng.normal(0, 0.5, (len(bmat), 20))
+    *_, converged = tensor.tensor_calc(S, bmat, maxiter=1)
+    assert not converged.any()
+    *_, converged = tensor.tensor_calc(S, bmat)
+    assert converged.all()
+
+
+def test_pipeline_fit_tensor_invalid(monkeypatch):
+    """B9 / D24: voxels with an invalid or unusable image (any direction) are not fitted, NaN metrics;
+    E6: zero signal -> `bad_signal`, fit not converged -> `not_converged` (in `_mask`, metrics NaN)"""
     import tomio
 
     from mutools_dti import pipeline
@@ -191,7 +205,7 @@ def test_pipeline_fit_tensor_invalid():
     D = make_tensors([2.0e-3, 1.2e-3, 0.8e-3], 1)[0]
     S = signal(np.full((4, 4, 1), 100.0), np.broadcast_to(D, (4, 4, 1, 6)), bmat)
     S[3, 1, 2, 0] = -5  # non-b-min direction negative (B9: was left in the mask with FA 1)
-    S[3, 0, 1, 0] = 0  # zero: fitted
+    S[3, 0, 1, 0] = 0  # zero: not fitted (E6)
     codes = np.zeros((4, 4, 1, 7), np.uint8)
     codes[2, 2, 0, 5] = Cause.SATURATED
     table = {
@@ -201,12 +215,20 @@ def test_pipeline_fit_tensor_invalid():
     series = DwiSeries("p", tomio.Volume(np.moveaxis(S, 0, -1)), table, invalid=codes)
     out = pipeline.fit_tensor([series])
     assert out["p_invalid"][1, 2, 0] == Cause.BAD_SIGNAL and out["p_invalid"][2, 2, 0] == Cause.SATURATED
-    assert out["p_mask"][0, 1, 0]
-    assert out["p_invalid"][0, 1, 0] in (0, Cause.NEGATIVE_EIGENVALUE)  # fitted (a zero can make it non-physical)
-    assert np.count_nonzero(out["p_invalid"][~out["p_mask"]]) == 2 and out["p_mask"].sum() == 14
+    assert out["p_invalid"][0, 1, 0] == Cause.BAD_SIGNAL and not out["p_mask"][0, 1, 0]
+    assert np.count_nonzero(out["p_invalid"][~out["p_mask"]]) == 3 and out["p_mask"].sum() == 13
     for name in ("FA", "MD", "RD", "e1"):
         assert np.isnan(out[f"p_{name}"][1, 2, 0]) and np.isnan(out[f"p_{name}"][2, 2, 0])
     assert np.isfinite(out["p_FA"][out["p_invalid"] == 0]).all()
+
+    # not converged (fit stopped after 1 iteration, on noisy signals): flagged, kept in `_mask`, metrics NaN
+    calc = tensor.tensor_calc
+    monkeypatch.setattr(tensor, "tensor_calc", lambda *a, **k: calc(*a, maxiter=1, **k))
+    noisy = np.moveaxis(S, 0, -1) + np.random.default_rng(0).normal(0, 1, (4, 4, 1, 7))
+    noisy[S.transpose(1, 2, 3, 0) <= 0] = -5  # keep the bad voxels bad
+    out = pipeline.fit_tensor([DwiSeries("p", tomio.Volume(noisy), table, invalid=codes)])
+    nc = out["p_invalid"] == Cause.NOT_CONVERGED
+    assert nc.sum() > 0 and out["p_mask"][nc].all() and np.isnan(out["p_FA"][nc]).all()
 
 
 def test_pipeline_fit_tensor_otsu():

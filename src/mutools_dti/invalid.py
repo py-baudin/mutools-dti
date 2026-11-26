@@ -24,11 +24,12 @@ class Cause(enum.IntEnum):
     NO_DUALECHO = 6  # DOFS: no dual-echo water value for the echo pair
     CLIPPED = 7  # DOFS: water or fat value above the clipping limit
     WEIGHTS = 8  # DOFS: weighted mean of the pairs undefined
-    BAD_SIGNAL = 9  # tensor: signal negative, non-finite or zero in every image, no other cause
+    BAD_SIGNAL = 9  # tensor: signal negative, zero or non-finite in some image, no other cause
     BELOW_OTSU = 10  # tensor: b-min signal below the Otsu threshold (`--mask otsu`)
-    NEGATIVE_EIGENVALUE = 11  # tensor: non-physical tensor
-    RPBM_QC = 12  # RPBM `--QC`: radial diffusivity not decreasing with time
-    RPBM_OUTLIER = 13  # RPBM: parameter above its limit
+    NOT_CONVERGED = 11  # tensor: fit not converged (E6)
+    NEGATIVE_EIGENVALUE = 12  # tensor: non-physical tensor
+    RPBM_QC = 13  # RPBM `--QC`: radial diffusivity not decreasing with time
+    RPBM_OUTLIER = 14  # RPBM: parameter above its limit
 
 
 DTYPE = np.uint8
@@ -45,6 +46,7 @@ COLORS = {
     Cause.WEIGHTS: (128, 0, 255),
     Cause.BAD_SIGNAL: (0, 200, 200),
     Cause.BELOW_OTSU: (120, 120, 0),
+    Cause.NOT_CONVERGED: (255, 140, 140),
     Cause.NEGATIVE_EIGENVALUE: (255, 255, 0),
     Cause.RPBM_QC: (0, 160, 0),
     Cause.RPBM_OUTLIER: (0, 80, 0),

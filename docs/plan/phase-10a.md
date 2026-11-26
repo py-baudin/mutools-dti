@@ -215,3 +215,32 @@ float32 in LPCA (changes outputs for ~10 s).
   tm100 changes NaN status in the FA/MD/RD/e* maps (fit masks identical: 25612, 25364, 24984, 24925). Medians
   (dataset 1): FA tm100 0.26374 → 0.26375, tm400 0.31675 → 0.31678; MD, RD, wmean unchanged at 5 digits.
   Program wall time dataset 1 denoise 69 → 50 s. New reference: `p10a-E1`.
+- **E6 (2026-11-26)**: diagnosis on the captured `tensor_calc` inputs of `p10a-E1` (dataset 1, 7 images per
+  fit): of the 440–1127 voxels per protocol not converged after 100 iterations, ~98 % had ≥ 1 zero signal, and
+  nearly every voxel with a zero signal failed (0–6 per protocol converged). A zero is fitted only by D → ∞: the
+  cost decreases geometrically forever (with 1000 iterations almost none converge, max|D| median 0.019 → 0.023
+  mm²/s). 110–176 per protocol ended positive-definite and stayed valid with diverging values (the ~579 voxels
+  "recovered" by the 2026-11-24 zero-signal choice; the 1e255 tensors seen in E3). The other 2–65 per protocol had
+  near-zero minimum signals (0.04–0.2) and mostly converge with more iterations. Dataset 2: all converged.
+  **User (2026-11-26): both** — zero signals not fitted (`bad_signal`) and a new cause `not_converged`.
+  Implementation: `tensor.fittable` = every signal finite and > 0 (`LOG_FLOOR` removed: plain log in the initial
+  guess); `_fit_lm` returns `converged`, `tensor_calc` returns it last; `invalid.Cause.NOT_CONVERGED = 11`
+  (chain order: after `below_otsu`; `negative_eigenvalue` 12, RPBM 13, 14: codes on disk shift, CHANGELOG);
+  `fit_tensor` flags it before `negative_eigenvalue` (voxel kept in `_mask`, metrics NaN); overflow warnings of
+  rejected trial steps silenced (`cost_at`, relative decrease). Tests: zero-signal test reversed, new
+  `test_tensor_calc_not_converged`, pipeline test with zero → `bad_signal` and a `not_converged` case (89 passed).
+  Chain `p10a-E6` vs `p10a-E1`: upstream targets identical except `labels_invalid.txt` (new cause); no
+  `not_converged` voxel on either dataset; no overflow warning. Dataset 2: `_invalid` codes renumbered only
+  (11 → 12), scan23 metrics ≤ 1.2e-6 rel. (initial guess: the 1 % floor no longer lifts small signals; same
+  optimum within `tol`). Dataset 1 (valid voxels; `bad_signal`, `negative_eigenvalue` counts):
+
+  | protocol | valid E1 → E6 | bad_signal | negative_eigenvalue | FA median | MD | RD |
+  |---|---|---|---|---|---|---|
+  | tm100 | 21265 → 21089 | 319 → 1387 | 4347 → 3455 | 0.26375 → 0.26400 | 1.4364 → 1.4357 | 1.2325 → 1.2313 |
+  | tm200 | 22503 → 22371 | 219 → 692 | 2861 → 2520 | 0.28403 → 0.28403 | 1.3520 → 1.3516 | 1.1384 → 1.1375 |
+  | tm300 | 21945 → 21837 | 185 → 619 | 3039 → 2713 | 0.30355 → 0.30330 | 1.3058 → 1.3052 | 1.0822 → 1.0814 |
+  | tm400 | 22445 → 22280 | 222 → 683 | 2480 → 2184 | 0.31678 → 0.31662 | 1.2573 → 1.2562 | 1.0290 → 1.0276 |
+
+  (`medians.py` wmean median rises, e.g. tm100 1003 → 1052: the DOFS maps are identical, the fit mask lost
+  low-signal voxels.) Left as is: a few converged valid voxels still have max|D| 0.026–0.038 mm²/s (low signal;
+  metrics clipped at `DIFF_MAX`). New reference: `p10a-E6`.

@@ -64,8 +64,11 @@ the rewrite reaches parity.
 
 - On-disk format 2 (`format.yml`): images written as one 4D volume per protocol (`<protocol>.mha`), NaN
   written as NaN (no longer -1). Outputs of the old layout are still read.
-- Tensor fit: a zero signal is fitted (the log-linear initial guess floors it); cause `bad_signal` for
-  negative, non-finite or all-zero signals.
+- Tensor fit: cause `bad_signal` for a negative, zero or non-finite signal in any image (a zero signal is
+  fitted only by an infinite diffusivity: the fit diverged; phase 10a E6, replaces the phase 8 choice of
+  fitting zeros); new cause `not_converged` (fit stopped by the iteration limit; the voxel stays in `_mask`,
+  metrics NaN). Cause codes from `negative_eigenvalue` on shifted by one (12, RPBM 13, 14): re-run
+  `dti-tensor` before `dti-rpbm` on older outputs.
 
 ### Fixed (phase 8)
 - Voxels left in the tensor mask but not fitted (a non-positive direction) were written with FA 1, MD 0 and
