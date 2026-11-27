@@ -122,8 +122,9 @@ def test_foreground_mask():
     assert not mask[0, 0, 0]
 
 
-def phantom(seed=0, noise=1.0):
-    """multi-echo phantom: smooth B0, ff from 0 to 1 (incl. a pure-fat disc), two R2* values"""
+def phantom(seed=0, noise=1.0, ws_hz=0.0):
+    """multi-echo phantom: smooth B0, ff from 0 to 1 (incl. a pure-fat disc), two R2* values, fat frequency
+    offset ws_hz"""
     rng = np.random.default_rng(seed)
     times = np.array([1.11, 3.33, 5.55, 7.76, 9.98, 12.19])
     shape = (40, 40, 4)
@@ -135,18 +136,19 @@ def phantom(seed=0, noise=1.0):
     mask = (x**2 + y**2) < 0.95
     c = fatmodel.FatOlefinic()(times, B0=B0)
     images = [
-        100 * np.exp((1j * b0 - r2) * t + 0.7j) * ((1 - ff) + ff * ci)
+        100 * np.exp((1j * b0 - r2) * t + 0.7j) * ((1 - ff) + ff * ci * np.exp(2j * np.pi * 1e-3 * ws_hz * t))
         + noise * (rng.normal(size=shape) + 1j * rng.normal(size=shape))
         for t, ci in zip(times, c)
     ]
     return times, images, mask, {"b0": b0, "r2": r2 * 1e3, "ff": ff}
 
 
-def run_ideal(times, images, mask):
+def run_ideal(times, images, mask, **kwargs):
     from mutools_dti.fatwater import ideal
 
     return ideal.reconstruct(
-        times, images, mask=mask, fat_model=fatmodel.FatOlefinic(), field_strength=B0, pixel_spacing=(2, 2, 9)
+        times, images, mask=mask, fat_model=fatmodel.FatOlefinic(), field_strength=B0, pixel_spacing=(2, 2, 9),
+        **kwargs,
     )
 
 
@@ -159,6 +161,31 @@ def test_ideal_phantom():
     assert np.percentile(np.abs(res["r2star"] - truth["r2"])[mask], 95) < 10
     assert np.median(res["resids"][mask]) < 0.05
     assert np.all(res["wmap"][~mask] == 0)
+
+
+@pytest.mark.parametrize("mode", ["candidates", "fixed"])
+@pytest.mark.parametrize("ws_hz", [0.0, 35.0])
+def test_ideal_ws(mode, ws_hz):
+    """fat frequency offset recovered from a 20 Hz start, no swap"""
+    times, images, mask, truth = phantom(ws_hz=ws_hz)
+    res = run_ideal(times, images, mask, ws=mode, ws_start_hz=20.0, ws_tol_hz=1.0)
+    ff = res["fmap"] / np.maximum(res["wmap"] + res["fmap"], 1e-8)
+    mixed = mask & (truth["ff"] > 0.2) & (truth["ff"] < 0.8)
+    assert np.percentile(np.abs(ff - truth["ff"])[mask], 99) < 0.05
+    assert abs(np.median(res["ws"][mixed]) - ws_hz) < 2
+    assert abs(res["ws_global"] - ws_hz) < 2
+    assert np.percentile(np.abs(res["b0map"] - truth["b0"])[mask], 95) < 0.03
+
+
+def test_ideal_ws_off():
+    """ws not fitted: fixed at its start value"""
+    times, images, mask, truth = phantom()
+    res = run_ideal(times, images, mask, ws="off", ws_start_hz=0.0)
+    ff = res["fmap"] / np.maximum(res["wmap"] + res["fmap"], 1e-8)
+    assert np.all(res["ws"][mask] == 0)
+    assert np.percentile(np.abs(ff - truth["ff"])[mask], 99) < 0.05
+    with pytest.raises(ValueError, match="ws must be"):
+        run_ideal(times, images, mask, ws="voxel")
 
 
 def test_ideal_missing_echoes():

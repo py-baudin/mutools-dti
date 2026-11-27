@@ -4,8 +4,9 @@ One DwiSeries per mixing time (series description `aim_ep2d_diff_TM<mixtime>`), 
 `dwi_ste_tm<mixtime>_ro<readout>_idir<idir>`, rows sorted by (readout, idir). Saturated voxels: cause code
 `saturated` in `DwiSeries.invalid`.
 Protocol params: type, mixtime (ms), difftime = mixtime + `DIFFTIME_OFFSET` (ms), field_strength =
-`ImagingFrequency` / `GAMMA` (T). Row field `echo_time`: echo time of the readout for the fat/water model
-(`ECHO_TIMES`, ms; not in the standard DICOM tags).
+`ImagingFrequency` / `GAMMA` (T). Row field `echo_time`: echo shift of the readout for the fat/water model
+(ms), from the protocol of the series (`[CSASeriesHeaderInfo]`, `ECHO_SHIFT_FIELD`; not in the standard
+DICOM tags).
 """
 
 import logging
@@ -14,6 +15,7 @@ import re
 import numpy as np
 import tomio
 from dicomstack import DICOM
+from tomio import siemens
 
 from .. import bmatrix as bm
 from .. import invalid as iv
@@ -28,7 +30,7 @@ IMAGE_NAME = Formatter("dwi_ste_tm{mixtime}_ro{readout:02d}_idir{idir:02d}")
 SATURATION = 4094.5  # magnitude values above: saturated (12-bit data)
 PHASE_RANGE = 4096.0  # rescaled phase values in [-4096, 4096] <-> [-pi, pi]
 GAMMA = 42.577478  # MHz/T, proton gyromagnetic ratio / 2 pi
-ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # ms, readouts 1..6 (AIM protocol)
+ECHO_SHIFT_FIELD = "sWipMemBlock.alFree[{}]"  # echo shift of readout i (us): index 14 + i (AIM sequence)
 DIFFTIME_OFFSET = 16.3  # ms, diffusion time = mixing time + offset (AIM protocol)
 
 
@@ -47,17 +49,26 @@ def read(stack):
     return sorted(series_list, key=lambda s: s.params["mixtime"])
 
 
+def echo_times(stack, descr, nreadout):
+    """echo shifts (ms) of readouts 1..nreadout, from the protocol (ASCCONV) of the series"""
+    protocol = siemens.read_ascconv(stack.frames[0]["[CSASeriesHeaderInfo]"])
+    fields = [ECHO_SHIFT_FIELD.format(14 + i) for i in range(nreadout)]
+    missing = [field for field in fields if field not in protocol]
+    if missing:
+        raise ValueError(f"{descr}: echo shifts not found in the protocol ({', '.join(missing)})")
+    return [protocol[field] / 1000 for field in fields]
+
+
 def read_protocol(stack, descr, mixtime):
     series_numbers = stack.unique("SeriesNumber")
     ndir = len(stack.unique("[DiffusionGradientDirection]"))
+    scans = {seq: int(re.search(r"#(\d+)", seq).group(1)) for seq in stack.unique("SequenceName")}
+    times = echo_times(stack, descr, (max(scans.values()) - 1) // ndir + 1)
 
     images = []
-    for seq in stack.unique("SequenceName"):
-        scan = int(re.search(r"#(\d+)", seq).group(1))
+    for seq, scan in scans.items():
         readout = (scan - 1) // ndir + 1
         idir = scan % ndir if scan % ndir != 0 else ndir
-        if readout > len(ECHO_TIMES):
-            raise ValueError(f"{descr}: readout {readout}, echo times known for {len(ECHO_TIMES)} readouts")
 
         # product of the series (magnitude x phase), as the old code
         volume = 1
@@ -76,7 +87,7 @@ def read_protocol(stack, descr, mixtime):
             "type": "STE",
             "mixtime": mixtime,
             "readout": readout,
-            "echo_time": ECHO_TIMES[readout - 1],
+            "echo_time": times[readout - 1],
             "idir": idir,
             "bmatrix": bmatrix,
             "bvalue": float(bvalue),

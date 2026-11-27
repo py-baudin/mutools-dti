@@ -15,13 +15,19 @@ the rewrite reaches parity.
 - Label files shipped in `toolbox/label_files/` (`toolbox/labels.py`).
 - Unit tests in `tests/` (synthetic data only).
 - `dti-parse --source auto|aim`; readers in `readers/` (Siemens AIM STE); `bmatrix.py`.
+- AIM reader: row field `echo_time` from the protocol of the series (`[CSASeriesHeaderInfo]`,
+  `sWipMemBlock.alFree[14..19]`: 1.1, 3.3, 5.5, 7.8, 10.0, 12.2 ms) instead of the constants 1.11 ... 12.19 ms;
+  `ideal.echo_spacing` accepts 5 % deviation from uniform spacing (was 2 %).
 - `dti-denoise` on `DwiSeries` (`denoise.py`: port of the LPCA of `mutools.noise.lpca`, patch stage
   vectorized: ~5x faster, same results to 1e-15).
 - `dti-dofs` on `DwiSeries` (`fatwater/`: fat model, dual-echo, DOFS).
 - `fatwater/ideal.py` (`dti-dofs --method ideal`, default): b0 water/fat/B0/R2* separation written from scratch,
   replaces mutools' fwqpbo: water- and fat-dominant candidates, B0-smoothness selection with a global flip
-  test, water/fat/R2* from per-voxel magnitude fits (the AIM echoes carry per-echo phase errors). Muscle b0 fat
-  fraction ~0.05 -> ~0.003; FA per muscle within +-0.0006.
+  test, VARPRO fit of B0, R2* and a water-fat frequency offset `ws` (option `ws="candidates"|"fixed"|"off"`,
+  default `candidates`: ws estimated per voxel from the magnitudes in the candidate stage, B0 smoothed as
+  b0 + ff ws; ~ +20 Hz on the AIM data), water/fat from the complex fit. New DOFS output
+  `<protocol>_b0_ws` (Hz). Checked against the bdixon3pt PDFF of 10 FKRP visits: per-muscle agreement as good as
+  fwqpbo, better in fat-replaced muscle.
 - `dti-tensor` on `DwiSeries` (`tensor.py`: `tensor_calc`, `eigenvalues`, `dti_metrics`;
   `pipeline.dofs_series`, `pipeline.fit_tensor`). `--testing` is now a boolean (`--testing True` still works).
 - `dti-rpbm` (`rpbm.py`: `Dictionary`, `make_dictionary`, `match_robust`, `rpbm_params`, `fit_rpbm`;

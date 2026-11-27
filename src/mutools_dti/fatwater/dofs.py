@@ -56,12 +56,12 @@ def masked_median(arr, mask, size=3):
 
 
 def dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
-    """water, fat, B0 and R2* maps from the multi-echo images of a (nominal) b=0 acquisition"""
+    """water, fat, B0, R2* and ws (Hz) maps from the multi-echo images of a (nominal) b=0 acquisition"""
     model = fatmodel.FatOlefinic()
     if method != "ideal":
         raise NotImplementedError(method)
     fit = ideal.reconstruct(echo_times, volumes, mask=mask, fat_model=model, field_strength=B0, pixel_spacing=spacing)
-    wmap, fmap, b0map, r2star, resids = (fit[k] for k in ["wmap", "fmap", "b0map", "r2star", "resids"])
+    wmap, fmap, b0map, r2star, ws, resids = (fit[k] for k in ["wmap", "fmap", "b0map", "r2star", "ws", "resids"])
     # median-filter R2* to prevent artifacts (B3: the old code filtered twice); over the fitted voxels only
     # (D24: the NaNs outside the mask spread into its edge with a plain median filter)
     r2star_unfiltered = r2star
@@ -73,6 +73,7 @@ def dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
         "b0map": b0map,
         "r2star_unfiltered": r2star_unfiltered,
         "r2star": r2star,
+        "ws": ws,
         "resids": resids,
     }
 

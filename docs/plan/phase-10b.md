@@ -91,3 +91,47 @@ R2\*, noise) — no swap, B0/R2\*/ff recovered; uniform echo-time check.
   ported mutools functions; `DEFAULT_CONFIG = "mutools.yml"` left for the phase 11 grep). Checked with
   `mutools` made unimportable: tests pass, and a default `dti-dofs` (no `--method`) on the `p10b-ideal`
   registered data reproduces its 404 DOFS files exactly. Reference `p10b-ideal` adopted (user).
+- 2026-11-27: **review on FKRP (10 baseline visits, `2026_dti/fkrp`), D27 revised (user).** Ground truth: bdixon3pt
+  PDFF (`1_mutools_dev/work/<id>.legs`, musegai segmentation; not registered to the DTI: per-muscle medians, 70
+  visit x muscle samples; DOFS separates water and olefinic fat only, expected ff = k P / (1 - P + k P)).
+  - Old fits (2023) = fwqpbo: rerun with the recovered adapter (worktree of `9f2d505^`) on the new inputs, same
+    b0 ff (median |diff| 0.003-0.025): the ff differences come from the method, not the inputs.
+  - Magnitude-stage ideal: right in lean muscle (ff ~ 0) but fails in fat-replaced muscle: mixed voxels split
+    into ~0.2 / ~0.8 (hard jumps in the maps), e.g. GAS_MED at PDFF 0.83 -> ff 0.22 (fwqpbo 0.46); RMS residual
+    of the olefinic fit for PDFF > 0.4: 0.19 (fwqpbo 0.10). The comparison of residuals with fwqpbo was not
+    fair (magnitude vs complex, user). The complex stages alone (no magnitude stage) match fwqpbo.
+  - The b0 method changes the tensor maps in fatty muscle (DOFS assigns water per pair from the b0 ff): pat003
+    tm100 MD 1.63 (fwqpbo) vs 1.24 (magnitude ideal); the "tensor maps barely depend on the b0 method" above
+    holds for lean data only (dataset 1).
+  - Complex residual: in water voxels mostly perpendicular to the prediction (per-echo phase errors 0.1-0.25
+    rad, random between images: no correlation between directions or mixing times, slice-dependent, heavy
+    tails); in mixed voxels large at echoes 3-4 in magnitude too: model error. Per-voxel grid over a fat
+    frequency offset: +20 Hz (~0.16 ppm) in almost every visit and muscle (IQR 10-15 Hz in fatty muscle),
+    cost -50 to -63 % (B0 alone: 0-6 %), echoes 3-4 residual 0.15-0.17 -> 0.05-0.07; no anterior/posterior
+    difference. Not the echo timing: the protocol's echo shifts (`sWipMemBlock.alFree[14..19]`) are 1.1, 3.3,
+    5.5, 7.8, 10.0, 12.2 ms. Headers: phase partial Fourier 6/8, adaptive coil combine, b-min echoes are
+    separate acquisitions 35 s apart (phase-error causes: motion, coil combine, partial Fourier, drift).
+  - Decisions (user): (1) AIM reader echo times from the protocol (Siemens reader only), `echo_spacing` rtol 5 %;
+    (2) fat frequency offset `ws` (cause unknown, not called a susceptibility shift) fitted as in fwsifs; the
+    magnitude stage dropped (water/fat from the complex fit); both prototypes in one API: `ws="candidates"`
+    (default: ws per voxel from a damped magnitude Gauss-Newton step in the candidate stage, selection and B0
+    penalty on b0 + ff ws as fwsifs) and `ws="fixed"` (ws from `ws_start_hz` in stages 1-2, runs repeated from
+    the global ws), `ws="off"`; mu_ws 10, ws filter 10 mm, start 20 Hz, range -50..100 Hz; (3) the per-echo
+    phase correction (estimate and remove per-echo phase maps) not now.
+  - Prototypes (scratch) vs PDFF, RMS of the olefinic fit all / PDFF > 0.4 / PDFF < 0.2: fwqpbo 0.047 / 0.096 /
+    0.017; magnitude ideal 0.087 / 0.192 / 0.010; complex 0.049 / 0.103 / 0.018; ws per voxel, mu 10: 0.045 /
+    0.086 / 0.024 (fixed start) and 0.046 / 0.086 / 0.026 (candidates). Phantom: candidates mode recovers ws in
+    -10..+35 Hz from a 20 Hz start in one run (the fixed-start mode swapped part of the phantom with a wrong
+    start: hence the repeated runs). Lean-muscle floor (~0.02-0.04) left: per-echo phase errors.
+  - Port: the candidate ws step needed damping (`WS_DAMPING`, 1 % of an all-fat voxel's curvature): undamped,
+    voxels with f ~ 0 walked to either bound depending on rounding (3.7 % of the voxels changed by a reordered
+    product); damped, a 1e-12 input perturbation changes ff by < 1e-8. Tests: `test_ideal_ws` (both modes,
+    ws 0 and 35 Hz from 20 Hz), `test_ideal_ws_off`; DOFS output `<protocol>_b0_ws`.
+  - FKRP rerun with the revised pipeline (parse -> roi, `2026_dti/fkrp/work_ws`, report `report_ws`), vs the old
+    fits (fwqpbo) in the legacy ROI, 280 visit x muscle x protocol means: MD -0.7 %, r 0.91 (magnitude-stage run:
+    -4.2 %, r 0.48); FA -6.2 %, r 0.82 (magnitude-stage run: -4.0 %, r 0.92). Lean visits unchanged; the
+    remaining differences are in the fatty visits (pat003, pat005, pat008: FA -0.02 to -0.09), with the phase
+    10/10a changes (registration D26, B6 weights) and the per-direction DOFS without ws. b0 ff vs PDFF: RMS
+    0.046 / 0.088 / 0.023 (all / PDFF > 0.4 / < 0.2), fwqpbo 0.047 / 0.096 / 0.017.
+  - Open: the per-direction DOFS (`dofs.dofs`, dual-echo per pair) still uses the nominal olefinic frequency
+    (no ws); per-echo phase errors.

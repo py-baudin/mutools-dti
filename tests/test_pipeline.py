@@ -11,7 +11,7 @@ from mutools_dti.series import DwiSeries
 
 DIRS = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]]
 MIXTIMES = [300, 100, 200]
-ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # AIM reader values
+ECHO_TIMES = [1.11, 3.33, 5.55, 7.76, 9.98, 12.19]  # synthetic echo shifts (ms)
 
 
 def synthetic_series(readouts=(1,), shape=(12, 12, 4), seed=0):
@@ -78,7 +78,7 @@ def test_dofs_invalid(monkeypatch):
         shape = volumes[0].shape
         return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
                 "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
-                "r2star_unfiltered": np.full(shape, 30.0), "resids": np.zeros(shape)}
+                "r2star_unfiltered": np.full(shape, 30.0), "ws": np.zeros(shape), "resids": np.zeros(shape)}
 
     monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
     series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6))
@@ -122,7 +122,7 @@ def test_dofs_readout_order(monkeypatch):
         shape = volumes[0].shape
         return {"wmap": wmap, "fmap": 0.1 * wmap, "mask": mask, "b0map": np.zeros(shape),
                 "r2star": np.full(shape, 30.0), "r2star_unfiltered": np.full(shape, 30.0),
-                "resids": np.zeros(shape)}
+                "ws": np.zeros(shape), "resids": np.zeros(shape)}
 
     monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
     ref_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6), shape=(8, 8, 2))
@@ -157,7 +157,7 @@ def test_protocol_params_from_data(monkeypatch):
         shape = volumes[0].shape
         return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
                 "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
-                "r2star_unfiltered": np.full(shape, 30.0), "resids": np.zeros(shape)}
+                "r2star_unfiltered": np.full(shape, 30.0), "ws": np.zeros(shape), "resids": np.zeros(shape)}
 
     monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
     series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6), shape=(6, 6, 2))

@@ -9,8 +9,9 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-27)
-- Phase 10b done (2026-11-27): `fatwater/ideal.py` replaces fwqpbo (D27), no `mutools` dependency left;
-  last adopted reference `p10b-ideal` (`DATA_ROOT`). Next: phase 11 (cleanup and release).
+- Phase 10b reopened (2026-11-27): FKRP review vs bdixon3pt PDFF, ideal revised (complex fit + fat frequency
+  offset `ws`); open items in the phase 10b list. Dataset 1 not rerun with the revised ideal (reference
+  `p10b-ideal` is from the magnitude-stage version). Then phase 11 (cleanup and release).
 - Phase 10 done (2026-11-24): registration on by default, rigid per protocol (D26), chosen downstream in the muscle ROI; next phase 10a. Scripts: `DATA_ROOT\parity\compare_registration.py`, `run_phase10.sh`, `compare_downstream.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio on branch `main` (branch `bruker` merged into it, 2026-11-27; the `mutools-dti` env uses tomio
@@ -136,6 +137,9 @@ commit; the commit message names the step.
 - Implemented, validated vs fwqpbo: done (2026-11-27); magnitude fits (per-echo phase errors in the data),
   b0 ff in muscles 0.047 → 0.003, FA per muscle ±0.0006; reference candidate `p10b-ideal`
 - `mutools` dependency removed: done (2026-11-27), extra and adapter removed; reference `p10b-ideal`
+- Review on FKRP vs bdixon3pt PDFF: done (2026-11-27); magnitude stage dropped, fat frequency offset `ws`
+  (default `candidates`), AIM echo times from the protocol; FKRP rerun `work_ws`, report `report_ws`
+- Per-direction DOFS with ws, per-echo phase errors: todo
 
 ## Phase 11 — [Cleanup and release](phase-11.md)
 - `legacy/` deleted (D22): todo

@@ -333,6 +333,7 @@ def _dofs_b0(first, codes, echo_times, field_strength, method):
         name + "_b0_fmap": volume(fit["fmap"]),
         name + "_b0_B0map": volume(fit["b0map"]),
         name + "_b0_r2star": volume(fit["r2star"]),
+        name + "_b0_ws": volume(fit["ws"]),
         name + "_b0_resids": volume(fit["resids"]),
     }
     unfitted = np.where(fitmask, 0, iv.first_cause(bmin_codes))
