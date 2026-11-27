@@ -233,20 +233,23 @@ def row_values(rows, key, series_name):
 
 
 # DOFS defaults (AIM protocol)
-DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices
+DOFS_PAIRS = [(0, 4), (2, 5), (1, 3)]  # echo indices (`dti-dofs --echoes pairs`, version 1 method)
 DOFS_CLIP = 5e4  # pair water/fat values above: invalid (`clipped`)
 MIN_B0_ECHOES = 3  # b0 fit: minimum number of valid b-min echoes (4 unknowns, 2 equations per complex echo)
 # names of the per-direction DOFS maps: <protocol>_idir<idir>_<map>
 DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 
 
-def dofs(series_list, echo_times=None, field_strength=None, pairs=DOFS_PAIRS, method="ideal"):
+def dofs(series_list, echo_times=None, field_strength=None, pairs="all", method="ideal"):
     """Dixon olefinic fat suppression of multi-readout STE series.
 
     B0 and R2* maps from the b-min images of the first protocol (`protocol_key`); then, for each
     protocol and direction (`idir`), water/fat maps of each echo pair and their (weighted) mean. Echo i (index
     in `echo_times` and `pairs`) is the i-th readout in readout order, whatever the readout numbers; a pair
     index beyond the number of readouts is an error. All protocols must share one grid.
+    pairs: "all" (default): one group of every readout of each direction, weighted least squares
+    (`dofs.echo_weighted_ls`; the "pair" maps and the mean are that group's); or echo index groups (2 echoes:
+    dual echo, e.g. `DOFS_PAIRS`, the version 1 method; more: weighted least squares).
     echo_times (ms, one per readout in readout order), field_strength (T): default from the data (row field
     `echo_time`, protocol param `field_strength`, written by the readers); an error if missing.
 
@@ -351,7 +354,7 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
     echo_times, field_strength: None: from the data (`dofs`).
     Returns the water series and the maps (geometry of `series`, B1).
     """
-    from .fatwater import dofs as fw
+    from .fatwater import dofs as fw, dualecho
 
     LOGGER.info("Fat/water separation: %s", series.name)
     if field_strength is None:
@@ -368,8 +371,10 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
         # echo i = i-th readout of the direction in readout order
         readouts = [row["readout"] for row in group.table.values()]
         positions = [series.index(group.images[k]) for k in np.argsort(readouts, kind="stable")]
-        if max(max(pair) for pair in pairs) >= len(positions):
-            raise ValueError(f"DOFS: echo pairs {pairs} need more readouts than {len(positions)} ({series.name})")
+        # echo groups: the given pairs, or one group of every readout of the direction ("all", least squares)
+        groups = [tuple(range(len(positions)))] if pairs == "all" else pairs
+        if max(max(pair) for pair in groups) >= len(positions):
+            raise ValueError(f"DOFS: echo pairs {groups} need more readouts than {len(positions)} ({series.name})")
         vols = [signal[..., i] for i in positions]
         bvalue = min(group.table.unique("bvalue"))
         times = echo_times
@@ -377,17 +382,22 @@ def _dofs_directions(series, codes, b0, echo_times, field_strength, pairs):
             times = row_values([series.table[series.images[i]] for i in positions], "echo_time", series.name)
 
         wmaps, fmaps, ffmaps, pair_codes = [], [], [], []
-        for pair in pairs:
-            wmap, fmap = fw.dofs(times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength)
+        valid = [codes[..., i] == 0 for i in positions]
+        for pair in groups:
+            wmap, fmap = fw.dofs(times, vols, b0["fit"], bvalue, pairs=[pair], B0=field_strength, valid=valid,
+                                 spacing=spacing)
             ffmaps.append(fw.make_ffmap(wmap, fmap, b0["fitmask"]))  # foreground mask (B2)
-            # invalid echoes of the pair, then clipping (outliers, "binning issues")
+            # invalid echoes of the pair (of a larger group: fewer than MIN_WEIGHTED_ECHOES valid), then clipping
+            # (outliers, "binning issues")
             pcode = iv.first_cause(codes[..., [positions[echo] for echo in pair]])
+            if len(pair) > 2:
+                pcode[np.sum([valid[echo] for echo in pair], axis=0) >= dualecho.MIN_WEIGHTED_ECHOES] = 0
             iv.flag(pcode, (wmap > DOFS_CLIP) | (fmap > DOFS_CLIP), iv.Cause.CLIPPED)
             iv.flag(pcode, ~(np.isfinite(wmap) & np.isfinite(fmap)), iv.Cause.NO_DUALECHO)
             wmaps.append(wmap)
             fmaps.append(fmap)
             pair_codes.append(pcode)
-        for p in range(len(pairs)):
+        for p in range(len(groups)):
             wmaps[p][pair_codes[p] != 0] = np.nan
             fmaps[p][pair_codes[p] != 0] = np.nan
             prefix = DOFS_PAIR_NAME(protocol=series.name, pair=p + 1, idir=int(idir))

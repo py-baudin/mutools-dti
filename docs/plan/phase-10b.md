@@ -135,3 +135,31 @@ R2\*, noise) — no swap, B0/R2\*/ff recovered; uniform echo-time check.
     0.046 / 0.088 / 0.023 (all / PDFF > 0.4 / < 0.2), fwqpbo 0.047 / 0.096 / 0.017.
   - Open: the per-direction DOFS (`dofs.dofs`, dual-echo per pair) still uses the nominal olefinic frequency
     (no ws); per-echo phase errors.
+- 2026-11-27: registration and per-direction DOFS with ws (FKRP).
+  - No tm100 registration figure: tm100 is the reference group (D26, `shot="protocol"`), not moved; figures only
+    for moved protocols. The "17 %" of the report is old vs new registered images: the new registration
+    changes the images little (pat003: 0 % tm100, 1-3 % others), the old one by 17-21 % (pat003, every TM).
+    NCC with the reference (pat003): old registration lowers it (tm100 mean 0.928 -> 0.916, min 0.764 -> 0.713;
+    tm400 0.932 -> 0.919), new unchanged / slightly higher; pat001: both improve tm400 alike. The old pat003
+    fits were made on misregistered images (inflated FA): the lower new FA there is plausible.
+  - ws in the per-direction DOFS (`dual_echo(..., ws=)`, `dofs.dofs` passes the b0 ws; `work_wsd`, report
+    `report_wsd`): worse, also in lean visits (all: FA +9.7 %, MD r 0.18; pat010 FA 0.313 -> 0.413). Cause:
+    the fixed pairs `DOFS_PAIRS` = (1,5), (3,6), (2,4) are conditioned for 74 Hz: |cos t2 - cos t1| = 0.93 /
+    1.65 / 0.92 at 74 Hz, 0.13 / 1.60 / 0.26 at 94 Hz (noise x4-7). Best-conditioned pairs at 94 Hz: 3+5
+    1.92, 1+3 1.79, 3+6 1.60, 2+5 1.30, 1+2 1.17 (at 74 Hz: 1+4 1.76, 1+3 1.71, 4+6 1.70, 3+6 1.65). Not
+    adopted; uncommitted, decision pending (pairs chosen by conditioning for the fitted ws, or a multi-echo
+    fit per direction).
+- 2026-11-27: per-direction DOFS from all 6 echoes (user): `dual_echo` generalized to 2 or more echoes (least
+  squares on |s_k|^2 = u + v cos theta_k, exact closed form for 2), `dti-dofs --echoes pairs|all`
+  (`pipeline.dofs(pairs="all")`), with the b0 ws. Unweighted (`work_wsa`): lean visits back in line, but pat010
+  FA 0.368 (old 0.313): unflagged motion dropouts (single acquisitions at 0.1-0.5 of the signal over most of a
+  slice, e.g. tm100 d4 echo 6); tm100 coverage 80 % (a twitch invalidated the whole group). Weighted (user):
+  `dofs.echo_weighted_ls`, w1 = valid echoes, w3 = exp(-4 R2* t), w2 = min(1, smoothed observed / smoothed
+  predicted)^4 from a first fit (sigma 3 mm, power 4, as the pair weights; vs the voxel maximum would
+  down-weight the water-fat beat), second fit; group invalid below `dualecho.MIN_WEIGHTED_ECHOES` = 3 valid
+  echoes. Prototype on 3 visits (pat010 d4 z1 water vs a dropout-free direction: 0.79 unweighted -> 0.92).
+  FKRP (`work_wsw`, report `report_wsw`) vs old, 280 means: FA -4.2 %, r 0.915; MD +0.1 %, r 0.80 (pairs at 74 Hz
+  `work_ws`: -6.2 %, r 0.82 / -0.7 %, r 0.91); pat010 FA 0.302, MD 1.45 (old 0.313, 1.44); tm100 coverage 96.1 %
+  (old 93.4 %). Lean visits as old; fatty visits differ in MD (pat003 1.42, pat005 1.51, pat008 1.51; old 1.74,
+  1.71, 1.58, with the old pat003 misregistered). Decision (user): `--echoes all` (weighted) is the default; the
+  pairs stay as `--echoes pairs`. `docs/pipeline.md` written (user request; references to confirm).

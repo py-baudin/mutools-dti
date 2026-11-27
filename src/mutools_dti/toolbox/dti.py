@@ -123,12 +123,15 @@ def dti_regmaskSNR(input):
 )
 @ma.output("dti_dofs", handler=default_handler)
 @ma.parameter("method", ma.Choice(["ideal"]), default="ideal", help="b0 fat/water separation method")
-def dti_dofs(input, method):
+@ma.parameter("echoes", ma.Choice(["all", "pairs"]), default="all",
+              help="per-direction separation: all echoes (weighted least squares) or echo pairs (dual echo)")
+def dti_dofs(input, method, echoes):
     """Dixon olefinic fat suppression"""
     from .. import pipeline
 
     series_list, _ = data_to_series(input)
-    water, maps = pipeline.dofs(series_list, method=method)
+    pairs = "all" if echoes == "all" else pipeline.DOFS_PAIRS
+    water, maps = pipeline.dofs(series_list, method=method, pairs=pairs)
     for series in water:
         # codes of the water images (one channel per direction, `idir` order)
         maps[invalid_name(series.name)] = series.invalid

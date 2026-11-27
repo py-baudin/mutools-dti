@@ -139,7 +139,10 @@ commit; the commit message names the step.
 - `mutools` dependency removed: done (2026-11-27), extra and adapter removed; reference `p10b-ideal`
 - Review on FKRP vs bdixon3pt PDFF: done (2026-11-27); magnitude stage dropped, fat frequency offset `ws`
   (default `candidates`), AIM echo times from the protocol; FKRP rerun `work_ws`, report `report_ws`
-- Per-direction DOFS with ws, per-echo phase errors: todo
+- Per-direction DOFS with ws: done (2026-11-27); all 6 echoes, weighted least squares, default
+  `--echoes all` (fixed pairs ill-conditioned at the measured fat frequency); FKRP `work_wsw`, `report_wsw`
+- Per-echo phase errors: todo (not now, user)
+- `docs/pipeline.md` (methods and differences with version 1, user): done (2026-11-27); references to confirm
 
 ## Phase 11 — [Cleanup and release](phase-11.md)
 - `legacy/` deleted (D22): todo

@@ -87,7 +87,7 @@ def test_dofs_invalid(monkeypatch):
     sat = p200.images.index("p200_ro5_idir3")
     p200.flag(np.pad(np.ones((1, 1, 1), bool), [(6, 5), (6, 5), (2, 1)]), Cause.SATURATED, images=[sat])
     before = [np.array(s.signal) for s in series_list]
-    water, maps = pipeline.dofs(series_list)
+    water, maps = pipeline.dofs(series_list, pairs=pipeline.DOFS_PAIRS)
     for s, ref in zip(series_list, before):
         np.testing.assert_array_equal(np.asarray(s.signal), ref)
 
@@ -110,6 +110,30 @@ def test_dofs_invalid(monkeypatch):
     assert np.isnan(np.asarray(maps["p200_pair1_idir03_wmap"])[6, 6, 2])
     assert np.isfinite(np.asarray(maps["p200_pair2_idir03_wmap"])[6, 6, 2])
     assert w200.invalid[6, 6, 2, 2] == 0  # other pairs left: direction valid
+
+
+def test_dofs_all_echoes(monkeypatch):
+    """pairs="all" (default): one group of every readout per direction, one "pair" map, weighted mean = that map"""
+    from mutools_dti.fatwater import dofs as fw
+
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
+        shape = volumes[0].shape
+        return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
+                "b0map": np.zeros(shape), "r2star": np.full(shape, 30.0),
+                "r2star_unfiltered": np.full(shape, 30.0), "ws": np.full(shape, 20.0), "resids": np.zeros(shape)}
+
+    monkeypatch.setattr(fw, "dofs_b0", fake_dofs_b0)
+    series_list = synthetic_series(readouts=(1, 2, 3, 4, 5, 6))
+    water, maps = pipeline.dofs(series_list)
+    assert "p100_pair1_idir01_wmap" in maps and "p100_pair2_idir01_wmap" not in maps
+    # a twitch (one b-min echo) does not invalidate the direction in the b0 fit mask: 5 valid echoes left
+    twitch = (np.asarray(maps["nanmask"]).sum(axis=-1) == 1) & (np.asarray(maps["p100_b0_mask"]) > 0)
+    w100 = {s.name: s for s in water}["p100"]
+    assert twitch.any() and not np.any(w100.invalid[..., 0][twitch] == Cause.TWITCH)
+    pair = np.asarray(maps["p100_pair1_idir01_wmap"])
+    mean = np.asarray(maps["p100_idir01_wmap_weighted_mean"])
+    ok = np.isfinite(pair)
+    assert ok.any() and np.allclose(mean[ok], pair[ok])
 
 
 def test_dofs_readout_order(monkeypatch):
@@ -143,7 +167,7 @@ def test_dofs_readout_order(monkeypatch):
         assert [row["readout"] for row in new.table.values()] == [10] * len(new)
 
     with pytest.raises(ValueError, match="readouts"):
-        pipeline.dofs(synthetic_series(readouts=(1, 2, 3, 4), shape=(8, 8, 2)))
+        pipeline.dofs(synthetic_series(readouts=(1, 2, 3, 4), shape=(8, 8, 2)), pairs=pipeline.DOFS_PAIRS)
 
 
 def test_protocol_params_from_data(monkeypatch):

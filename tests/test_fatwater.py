@@ -7,10 +7,10 @@ B0 = 2.89
 TE = (1.11, 9.98)  # ms
 
 
-def synthetic(water, fat, times, phase=0.4):
-    """complex dual-echo signals of water + olefinic fat"""
+def synthetic(water, fat, times, phase=0.4, ws=0.0):
+    """complex dual-echo signals of water + olefinic fat (fat frequency offset ws, rad/ms)"""
     c = fatmodel.FatOlefinic()(times, B0=B0)
-    return [np.exp(1j * phase) * (water + fat * ci) for ci in c]
+    return [np.exp(1j * phase) * (water + fat * ci * np.exp(1j * ws * t)) for ci, t in zip(c, times)]
 
 
 def test_fat_model():
@@ -31,6 +31,56 @@ def test_dual_echo():
     assert np.allclose(A[mask], np.maximum(water, fat)[mask])
     assert np.allclose(B[mask], np.minimum(water, fat)[mask])
     assert np.all(A[~mask] == 0)
+
+
+def test_dual_echo_ws():
+    """per-voxel fat frequency offset: recovered with ws, biased without"""
+    rng = np.random.default_rng(1)
+    water = rng.uniform(0, 100, (6, 5, 2))
+    fat = rng.uniform(0, 100, (6, 5, 2))
+    ws = rng.uniform(0.05, 0.2, water.shape)  # rad/ms, ~ 8-32 Hz
+    images = synthetic(water, fat, TE, ws=ws)
+    A, B = dualecho.dual_echo(TE, images, fatmodel.FatOlefinic(), B0=B0, ws=ws)
+    assert np.allclose(A, np.maximum(water, fat))
+    assert np.allclose(B, np.minimum(water, fat))
+    A0, _ = dualecho.dual_echo(TE, images, fatmodel.FatOlefinic(), B0=B0)
+    assert not np.allclose(A0, np.maximum(water, fat), atol=1)
+
+
+def test_dual_echo_all_echoes():
+    """least squares over 6 echoes with a per-voxel fat frequency offset; 2 echoes: the closed form"""
+    rng = np.random.default_rng(2)
+    times = np.array([1.1, 3.3, 5.5, 7.8, 10.0, 12.2])
+    water = rng.uniform(0, 100, (6, 5, 2))
+    fat = rng.uniform(0, 100, (6, 5, 2))
+    ws = rng.uniform(0.05, 0.2, water.shape)
+    images = synthetic(water, fat, times, ws=ws)
+    A, B = dualecho.dual_echo(times, images, fatmodel.FatOlefinic(), B0=B0, ws=ws)
+    assert np.allclose(A, np.maximum(water, fat))
+    assert np.allclose(B, np.minimum(water, fat))
+    with pytest.raises(ValueError):
+        dualecho.dual_echo(times[:1], images[:1], fatmodel.FatOlefinic(), B0=B0)
+
+
+def test_echo_weighted_ls():
+    """weighted least squares over 6 echoes: flagged echo ignored, unflagged dropout down-weighted"""
+    rng = np.random.default_rng(3)
+    times = np.array([1.1, 3.3, 5.5, 7.8, 10.0, 12.2])
+    shape = (16, 16, 3)
+    water = np.full(shape, 100.0)
+    fat = np.full(shape, 20.0)
+    ws = np.full(shape, 0.12)
+    images = [np.abs(im) + rng.normal(0, 0.5, shape) for im in synthetic(water, fat, times, ws=ws)]
+    images[3] = images[3] * 0.1  # dropout over the whole volume region (unflagged)
+    images[5][:8] = 1e4  # garbage, flagged
+    valid = [np.ones(shape, bool) for _ in times]
+    valid[5][:8] = False
+    mask = np.ones(shape, bool)
+    r2 = np.zeros(shape)
+    A, B = dofs.echo_weighted_ls(times, images, valid, r2, fatmodel.FatOlefinic(), mask, B0, ws, (2, 2, 9))
+    A0, _ = dualecho.dual_echo(times, images, fatmodel.FatOlefinic(), mask=mask, B0=B0, ws=ws)
+    assert np.median(np.abs(A - 100)) < 3 and np.median(np.abs(B - 20)) < 3
+    assert np.median(np.abs(A0 - 100)) > 10  # unweighted: biased
 
 
 def test_dual_echo_multipeak_not_ported():

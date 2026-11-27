@@ -5,13 +5,17 @@ skeletal muscle DTI using a magnitude-based dixon method. Magn Reson Med 2018; 7
 
 Port of the old mutools_dti.dofs, used paths only (no chemical-shift B0 correction: `apply_b0_correction`
 was always False). B0/R2* and b0 water/fat maps: `fatwater/ideal.py` (phase 10b, replaces fwqpbo).
-Pair averaging revised in phase 10a (B6): swap rule, weights from the smoothed pair maps.
+Pair averaging revised in phase 10a (B6): swap rule, weights from the smoothed pair maps. Phase 10b: all echoes
+of a direction in one weighted least-squares fit (`echo_weighted_ls`), with the fat frequency offset ws.
 """
 
 import numpy as np
 from scipy import ndimage
 
 from . import dualecho, fatmodel, ideal
+
+DROPOUT_SIGMA = 3.0  # mm, smoothing of the dropout weights (as `average_pairs`)
+DROPOUT_POWER = 4  # power of the dropout weights (as `average_pairs`)
 
 
 def foreground_mask(volumes, threshold=0.6):
@@ -78,15 +82,19 @@ def dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
     }
 
 
-def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_fat=1e-5):
-    """water and fat maps of magnitude diffusion-weighted images (one per echo), averaged over echo pairs
+def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_fat=1e-5, valid=None, spacing=None):
+    """water and fat maps of magnitude diffusion-weighted images (one per echo), averaged over echo groups
 
-    resb0: output of dofs_b0 (water/fat maps for the expected fat fraction, R2* for the echo-time decay)
-    pairs: echo index pairs, e.g. [(0, 4)]
+    resb0: output of dofs_b0 (water/fat maps for the expected fat fraction, R2* for the echo-time decay, ws for
+    the fat frequency of the magnitude separation)
+    pairs: echo index groups of 2 or more echoes, e.g. [(0, 4)] (dual echo) or [(0, 1, 2, 3, 4, 5)] (all echoes)
+    A group of more than 2 echoes is solved by weighted least squares (`echo_weights`): valid: per-echo bool
+    images (None: all valid); spacing: voxel size (mm), for the dropout weights.
     """
     wmap0 = resb0["wmap"]
     fmap0 = resb0["fmap"]
     r2star = resb0["r2star"]
+    ws = np.asarray(resb0["ws"]) * ideal.HZ  # Hz -> rad/ms
     mask = np.asarray(resb0["mask"]) > 0
 
     # expected fat fraction at this b-value (fat diffuses much less than water)
@@ -98,11 +106,15 @@ def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_
     wmap = np.zeros_like(wmap0)
     fmap = np.zeros_like(fmap0)
     nvalue = 0
-    for i1, i2 in pairs:
+    for group in pairs:
         # magnitudes corrected for the R2* decay
-        S1 = volumes[i1] * np.exp(1e-3 * r2star * echo_times[i1])
-        S2 = volumes[i2] * np.exp(1e-3 * r2star * echo_times[i2])
-        A, B = dualecho.dual_echo((echo_times[i1], echo_times[i2]), [S1, S2], model, mask=mask, B0=B0)
+        times = [echo_times[i] for i in group]
+        S = [volumes[i] * np.exp(1e-3 * r2star * echo_times[i]) for i in group]
+        if len(group) == 2:
+            A, B = dualecho.dual_echo(times, S, model, mask=mask, B0=B0, ws=ws)
+        else:
+            ok = [np.ones(mask.shape, bool) if valid is None else np.asarray(valid[i], bool) for i in group]
+            A, B = echo_weighted_ls(times, S, ok, r2star, model, mask, B0, ws, spacing)
         B = np.maximum(B, 0)
 
         # assign A/B to water/fat with the expected fat fraction
@@ -136,6 +148,33 @@ def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_
     return wmap, fmap
 
 
+def echo_weighted_ls(times, volumes, valid, r2star, model, mask, B0, ws, spacing, sigma=DROPOUT_SIGMA,
+                     power=DROPOUT_POWER):
+    """water/fat magnitude solutions (A, B) of several echoes by weighted least squares (`dualecho.dual_echo`)
+
+    volumes: R2*-corrected images; valid: per-echo bool images; weights per voxel and echo:
+    w1 = valid (twitch, saturation...), w3 = exp(-4 R2* t) (variance of the R2*-corrected squared magnitudes,
+    independent of the observed signal), w2 = min(1, smooth(|s_k|) / smooth(sqrt(pred_k))) ** power against
+    unflagged signal dropouts (motion; same idea as the pair weights of `average_pairs`), pred from a first fit with w1 w3, smoothing: Gaussian `sigma` mm over the
+    valid voxels (`smooth_valid`); then a second fit with w1 w2 w3.
+    """
+    sigma = sigma / np.asarray(spacing, dtype=float)
+    w1 = [np.asarray(v, dtype=float) for v in valid]
+    w3 = [np.exp(-4e-3 * r2star * t) for t in times]
+    w13 = [a * b for a, b in zip(w1, w3)]
+    _, _, pred = dualecho.dual_echo(times, volumes, model, mask=mask, B0=B0, ws=ws, weights=w13, return_pred=True)
+    w2 = []
+    for vol, p, v in zip(volumes, pred, valid):
+        ok = np.asarray(v, bool) & mask & np.isfinite(p)
+        obs = smooth_valid(np.abs(vol), ok, sigma)
+        fit = smooth_valid(np.sqrt(np.where(ok, p, 0)), ok, sigma)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            ratio = np.where(fit > 0, obs / fit, 1.0)
+        w2.append(np.clip(np.nan_to_num(ratio, nan=1.0), 0, 1) ** power)
+    return dualecho.dual_echo(times, volumes, model, mask=mask, B0=B0, ws=ws,
+                              weights=[a * b for a, b in zip(w13, w2)])
+
+
 def smooth_valid(arr, valid, sigma):
     """Gaussian smoothing over the `valid` voxels only (normalized convolution); NaN where no valid voxel
     is in reach"""
@@ -148,10 +187,10 @@ def smooth_valid(arr, valid, sigma):
 def average_pairs(wmaps, invalid, spacing, sigma=3.0, power=4):
     """mean and weighted mean of the water maps of several echo pairs
 
-    Weighted averaging against signal dropouts (as in the liver DWI work of Führes, Gadjimuradov et al.): the
-    weight of pair p is (S_p / max_q S_q) ** power, where S_p is the water map of pair p smoothed over its
-    valid voxels (Gaussian, `sigma` mm) and the max runs over the pairs valid in the voxel; equal weights
-    where every S_q is 0.
+    Weighted averaging against signal dropouts (Führes T, Saake M, Lorenz J, et al. Magn Reson Med 2023;
+    89:423-439, doi:10.1002/mrm.29427): the weight of pair p is (S_p / max_q S_q) ** power, where S_p is the
+    water map of pair p smoothed over its valid voxels (Gaussian, `sigma` mm) and the max runs over the pairs
+    valid in the voxel; equal weights where every S_q is 0.
     wmaps: list of water maps (one per pair); invalid: list of bool masks of the invalid voxels of each pair
     (excluded, D24; 0 is a valid water value); spacing: voxel size (mm).
     Returns {"mean": ..., "weights": [relative weights S_p / max_q S_q, NaN where pair p is invalid],

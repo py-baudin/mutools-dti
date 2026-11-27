@@ -21,6 +21,10 @@ the rewrite reaches parity.
 - `dti-denoise` on `DwiSeries` (`denoise.py`: port of the LPCA of `mutools.noise.lpca`, patch stage
   vectorized: ~5x faster, same results to 1e-15).
 - `dti-dofs` on `DwiSeries` (`fatwater/`: fat model, dual-echo, DOFS).
+- `dti-dofs --echoes all|pairs` (default `all`): per-direction water/fat from the 6 echoes in one weighted
+  least-squares fit with the b0 fat frequency offset `ws` (`dualecho.dual_echo` for 2 or more echoes, weights;
+  `dofs.echo_weighted_ls`: flagged echoes excluded, unflagged motion dropouts and late echoes down-weighted; a
+  direction is invalid below 3 valid echoes). The version 1 echo pairs at 74 Hz: `--echoes pairs`.
 - `fatwater/ideal.py` (`dti-dofs --method ideal`, default): b0 water/fat/B0/R2* separation written from scratch,
   replaces mutools' fwqpbo: water- and fat-dominant candidates, B0-smoothness selection with a global flip
   test, VARPRO fit of B0, R2* and a water-fat frequency offset `ws` (option `ws="candidates"|"fixed"|"off"`,
