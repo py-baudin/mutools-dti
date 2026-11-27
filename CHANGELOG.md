@@ -55,6 +55,8 @@ the rewrite reaches parity.
   `dti-tensor --input dti_dofs|dti_registered|dti_denoised|dti_parsed`, `dti-rpbm --mask dti_denoised|dti_parsed`. Use
   `--branch` for a non-default chain (the output target does not record the choice).
 - Authors in `pyproject.toml` and LICENSE: Pierre-Yves Baudin and Susanne S. Rauh.
+- `README.md` (description, usage example) and `docs/pipeline.md` (methods of each stage, references,
+  differences with version 1).
 
 ### Changed
 - Target `dwi` (output of `dti-parse`, `dti-parse-bruker`) renamed `dti_parsed`: rename the `dwi` folders of
