@@ -122,15 +122,6 @@ def test_foreground_mask():
     assert not mask[0, 0, 0]
 
 
-def test_fwqpbo_adapter_model():
-    pytest.importorskip("mutools.fatwater.fwqpbo")
-    from mutools_dti.fatwater import fwqpbo
-
-    _, mfm = fwqpbo.import_fwqpbo()
-    ref = fwqpbo.mutools_fat_model(fatmodel.FatOlefinic(), mfm)
-    assert np.allclose(ref([1.0, 2.0], B0=B0), fatmodel.FatOlefinic()([1.0, 2.0], B0=B0))
-
-
 def phantom(seed=0, noise=1.0):
     """multi-echo phantom: smooth B0, ff from 0 to 1 (incl. a pure-fat disc), two R2* values"""
     rng = np.random.default_rng(seed)

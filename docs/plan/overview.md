@@ -186,7 +186,7 @@ src/mutools_dti/
     fatwater/
         fatmodel.py   # FatOlefinic, cshift_to_frequency (port, used paths only)
         dualecho.py   # dual_echo (port, used path only)
-        fwqpbo.py     # TEMPORARY adapter: lazy import of mutools.fatwater.fwqpbo
+        ideal.py      # b0 water/fat/B0/R2* separation (phase 10b, replaced the fwqpbo adapter)
         dofs.py       # dofs_b0, dofs (pairs), average_pairs, make_ffmap
     tensor.py         # tensor_calc, dti_metrics
     rpbm.py           # dictionary, matching, process, fit_rpbm
@@ -290,7 +290,7 @@ Tests write only to `tmp_path`. No real data in the repo, no data-dependent test
 |---|---|---|
 | D1 | branch | `refactor` from `main`; commits only after the user agrees |
 | D2 | package / CLI / program / target names | unchanged (`mutools_dti`, `mutools-dti`); exception (user, 2026-11-23): target `dwi` renamed `dti_parsed` in Phase 8, after parity (image names `dwi_ste_...` unchanged) |
-| D3 | fwqpbo | temporary extra `fwqpbo = ["mutools"]`, lazy import in `fatwater/fwqpbo.py` only; replaced in Phase 10b |
+| D3 | fwqpbo | temporary extra `fwqpbo = ["mutools"]`, lazy import in `fatwater/fwqpbo.py` only; replaced in Phase 10b by `fatwater/ideal.py` (D27, phase-10b.md); extra and adapter removed (2026-11-27) |
 | D4 | unused code | not ported (D22) |
 | D5 | `simple-ivim` | not ported (D22) |
 | D6 | RPBM parity | old code run with `np.random.seed(0)`; new code `seed=0` |

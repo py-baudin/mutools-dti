@@ -9,8 +9,8 @@ Branch: `refactor`. Status values: `todo` · `in progress` · `done (date)` · `
 commit; the commit message names the step.
 
 ## Next (2026-11-27)
-- Phase 10b in progress: method chosen (D27, phase-10b.md); `fatwater/ideal.py` validated (downstream FA
-  unchanged); next: step 3 (default `ideal`, remove fwqpbo and the `mutools` extra). Last adopted reference `p10a-B6b` (`DATA_ROOT`).
+- Phase 10b done (2026-11-27): `fatwater/ideal.py` replaces fwqpbo (D27), no `mutools` dependency left;
+  last adopted reference `p10b-ideal` (`DATA_ROOT`). Next: phase 11 (cleanup and release).
 - Phase 10 done (2026-11-24): registration on by default, rigid per protocol (D26), chosen downstream in the muscle ROI; next phase 10a. Scripts: `DATA_ROOT\parity\compare_registration.py`, `run_phase10.sh`, `compare_downstream.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
 - tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
@@ -134,7 +134,7 @@ commit; the commit message names the step.
   selection + VARPRO/IDEAL fit (PCLS, single R2*, B0 penalty, no unwrap), `fatwater/ideal.py`
 - Implemented, validated vs fwqpbo: done (2026-11-27); magnitude fits (per-echo phase errors in the data),
   b0 ff in muscles 0.047 → 0.003, FA per muscle ±0.0006; reference candidate `p10b-ideal`
-- `mutools` dependency removed: todo
+- `mutools` dependency removed: done (2026-11-27), extra and adapter removed; reference `p10b-ideal`
 
 ## Phase 11 — [Cleanup and release](phase-11.md)
 - `legacy/` deleted (D22): todo

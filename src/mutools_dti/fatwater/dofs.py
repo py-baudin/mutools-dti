@@ -4,15 +4,14 @@ Burakiewicz J, Hooijmans MT, Webb AG, Verschuuren JJGM, Niks EH, Kan HE. Improve
 skeletal muscle DTI using a magnitude-based dixon method. Magn Reson Med 2018; 79:152-159.
 
 Port of the old mutools_dti.dofs, used paths only (no chemical-shift B0 correction: `apply_b0_correction`
-was always False). Behaviours of the old code still kept are marked `PARITY:` (fwqpbo `r2_max`: phase 10b).
+was always False). B0/R2* and b0 water/fat maps: `fatwater/ideal.py` (phase 10b, replaces fwqpbo).
 Pair averaging revised in phase 10a (B6): swap rule, weights from the smoothed pair maps.
 """
 
 import numpy as np
 from scipy import ndimage
 
-from . import dualecho, fatmodel
-from . import fwqpbo as fwqpbo_adapter
+from . import dualecho, fatmodel, ideal
 
 
 def foreground_mask(volumes, threshold=0.6):
@@ -56,20 +55,13 @@ def masked_median(arr, mask, size=3):
     return out
 
 
-def dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+def dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
     """water, fat, B0 and R2* maps from the multi-echo images of a (nominal) b=0 acquisition"""
     model = fatmodel.FatOlefinic()
-    if method == "ideal":
-        from . import ideal
-
-        fit = ideal.reconstruct(
-            echo_times, volumes, mask=mask, fat_model=model, field_strength=B0, pixel_spacing=spacing
-        )
-        wmap, fmap, b0map, r2star, resids = (fit[k] for k in ["wmap", "fmap", "b0map", "r2star", "resids"])
-    elif method == "fwqpbo":
-        wmap, fmap, b0map, r2star, resids = _fwqpbo(echo_times, volumes, mask, model, B0, spacing)
-    else:
+    if method != "ideal":
         raise NotImplementedError(method)
+    fit = ideal.reconstruct(echo_times, volumes, mask=mask, fat_model=model, field_strength=B0, pixel_spacing=spacing)
+    wmap, fmap, b0map, r2star, resids = (fit[k] for k in ["wmap", "fmap", "b0map", "r2star", "resids"])
     # median-filter R2* to prevent artifacts (B3: the old code filtered twice); over the fitted voxels only
     # (D24: the NaNs outside the mask spread into its edge with a plain median filter)
     r2star_unfiltered = r2star
@@ -83,25 +75,6 @@ def dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
         "r2star": r2star,
         "resids": resids,
     }
-
-
-def _fwqpbo(echo_times, volumes, mask, model, B0, spacing):
-    """water, fat, B0, R2* and residual maps by fwqpbo (temporary, until phase 10b step 3)"""
-    opts = {
-        "nR2": 500,
-        "r2_max": 5e2,  # PARITY: fwqpbo reads `R2max`: ignored (default 1e3)
-        "nB0": 1000,
-    }
-    return fwqpbo_adapter.reconstruct(
-        echo_times,
-        volumes,
-        mask=mask,
-        fat_model=model,
-        field_strength=B0,
-        pixel_spacing=tuple(float(s) for s in spacing),  # fwqpbo compares it with "auto"
-        return_arguments=["wmap", "fmap", "b0map", "r2star", "resids"],
-        **opts,
-    )
 
 
 def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_fat=1e-5):

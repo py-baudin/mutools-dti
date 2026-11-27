@@ -85,3 +85,9 @@ R2\*, noise) — no swap, B0/R2\*/ff recovered; uniform echo-time check.
   median 0.047 → 0.003 (p95 0.27 → 0.07); valid tensor voxels +15 to +49 per protocol (of ~10 000);
   FA median Δ 0.0000 (p5/p95 ±0.006), per-muscle median ΔFA within ±0.0006, MD/RD Δ ≤ 1e-4 µm²/ms: the
   tensor maps barely depend on the b0 method. New reference candidate `p10b-ideal`.
+- 2026-11-27: step 3 done. `fatwater/fwqpbo.py` and `dofs._fwqpbo` removed; `method="ideal"` default in
+  `dofs_b0`, `pipeline.dofs`, `dti-dofs` (only choice); extra `fwqpbo` removed from `pyproject.toml`; adapter
+  test removed (92 tests). No `mutools` import left in `src/` or `tests/` (module docstrings still cite the
+  ported mutools functions; `DEFAULT_CONFIG = "mutools.yml"` left for the phase 11 grep). Checked with
+  `mutools` made unimportable: tests pass, and a default `dti-dofs` (no `--method`) on the `p10b-ideal`
+  registered data reproduces its 404 DOFS files exactly. Reference `p10b-ideal` adopted (user).

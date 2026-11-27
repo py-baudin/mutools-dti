@@ -21,8 +21,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# temporary: fat/water separation via mutools' fwqpbo until phase 10b
-fwqpbo = ["mutools>=2.6.dev11"]
 test = ["pytest"]
 
 [project.scripts]

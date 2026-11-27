@@ -73,7 +73,7 @@ def test_dofs_invalid(monkeypatch):
     readouts of the first protocol, pairs with an invalid echo dropped, codes carried by the water series"""
     from mutools_dti.fatwater import dofs as fw
 
-    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
         assert any(np.isnan(v).any() for v in volumes)  # invalid echoes skipped here
         shape = volumes[0].shape
         return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,
@@ -116,7 +116,7 @@ def test_dofs_readout_order(monkeypatch):
     """G3: echo i = i-th readout in readout order (any numbering, any row order); too few readouts: error"""
     from mutools_dti.fatwater import dofs as fw
 
-    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
         # depends on the echo order: weighted sum of the echoes
         wmap = sum((k + 1) * np.nan_to_num(np.abs(v)) for k, v in enumerate(volumes)) / 50
         shape = volumes[0].shape
@@ -152,7 +152,7 @@ def test_protocol_params_from_data(monkeypatch):
 
     seen = []
 
-    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="fwqpbo"):
+    def fake_dofs_b0(echo_times, volumes, mask, B0, spacing, method="ideal"):
         seen.append((list(echo_times), B0))
         shape = volumes[0].shape
         return {"wmap": np.full(shape, 300.0), "fmap": np.full(shape, 10.0), "mask": mask,

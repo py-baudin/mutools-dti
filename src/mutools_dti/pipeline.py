@@ -240,7 +240,7 @@ MIN_B0_ECHOES = 3  # b0 fit: minimum number of valid b-min echoes (4 unknowns, 2
 DOFS_DIR_NAME = Formatter("{protocol}_idir{idir:02d}")
 
 
-def dofs(series_list, echo_times=None, field_strength=None, pairs=DOFS_PAIRS, method="fwqpbo"):
+def dofs(series_list, echo_times=None, field_strength=None, pairs=DOFS_PAIRS, method="ideal"):
     """Dixon olefinic fat suppression of multi-readout STE series.
 
     B0 and R2* maps from the b-min images of the first protocol (`protocol_key`); then, for each

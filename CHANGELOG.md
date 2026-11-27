@@ -17,8 +17,11 @@ the rewrite reaches parity.
 - `dti-parse --source auto|aim`; readers in `readers/` (Siemens AIM STE); `bmatrix.py`.
 - `dti-denoise` on `DwiSeries` (`denoise.py`: port of the LPCA of `mutools.noise.lpca`, patch stage
   vectorized: ~5x faster, same results to 1e-15).
-- `dti-dofs` on `DwiSeries` (`fatwater/`: fat model, dual-echo, DOFS); fwqpbo through a temporary adapter
-  (`fatwater/fwqpbo.py`, extra `fwqpbo`).
+- `dti-dofs` on `DwiSeries` (`fatwater/`: fat model, dual-echo, DOFS).
+- `fatwater/ideal.py` (`dti-dofs --method ideal`, default): b0 water/fat/B0/R2* separation written from scratch,
+  replaces mutools' fwqpbo: water- and fat-dominant candidates, B0-smoothness selection with a global flip
+  test, water/fat/R2* from per-voxel magnitude fits (the AIM echoes carry per-echo phase errors). Muscle b0 fat
+  fraction ~0.05 -> ~0.003; FA per muscle within +-0.0006.
 - `dti-tensor` on `DwiSeries` (`tensor.py`: `tensor_calc`, `eigenvalues`, `dti_metrics`;
   `pipeline.dofs_series`, `pipeline.fit_tensor`). `--testing` is now a boolean (`--testing True` still works).
 - `dti-rpbm` (`rpbm.py`: `Dictionary`, `make_dictionary`, `match_robust`, `rpbm_params`, `fit_rpbm`;
@@ -47,7 +50,7 @@ the rewrite reaches parity.
 - Target `dwi` (output of `dti-parse`, `dti-parse-bruker`) renamed `dti_parsed`: rename the `dwi` folders of
   existing outputs to `dti_parsed` (contents unchanged; image names `dwi_ste_...` kept).
 - Packaging: `pyproject.toml` only; dependencies `tomio>=0.2`, `dicomstack>=2.0`, `machines`, numpy, scipy,
-  matplotlib, pillow, pyyaml. `mutools` is only needed by the temporary extra `fwqpbo`.
+  matplotlib, pillow, pyyaml. No dependency on `mutools` (extra `fwqpbo` removed, phase 10b).
 - `Formatter` accepts formats with literal text after the last field.
 - Tensor fit (`tensor.tensor_calc`): independent per-voxel Levenberg-Marquardt, vectorized, instead of one
   conjugate-gradient minimization over all voxels (B8): the old fit did not converge on low-signal data
