@@ -112,21 +112,6 @@ def test_average_pairs_flat_and_single():
     assert np.all(out["weighted_mean"] == 50)  # one valid pair: its value
 
 
-def test_swapped_pairs():
-    shape = (4, 4, 2)
-    wmaps = [np.full(shape, 100.0), np.full(shape, 90.0), np.full(shape, 80.0)]
-    invalid = [np.zeros(shape, bool) for _ in range(3)]
-    wmaps[0][0, 0, 0] = 0  # swap: flagged
-    wmaps[0][1, 1, 0] = wmaps[1][1, 1, 0] = wmaps[2][1, 1, 0] = 0  # all zero: kept
-    wmaps[2][2, 2, 0] = 0  # zero, other pairs invalid: last valid pair, kept
-    invalid[0][2, 2, 0] = invalid[1][2, 2, 0] = True
-    wmaps[1][3, 3, 1] = 0  # zero, one other valid pair with water: flagged
-    invalid[0][3, 3, 1] = True
-    swapped = dofs.swapped_pairs(wmaps, invalid)
-    assert [int(s.sum()) for s in swapped] == [1, 1, 0]
-    assert swapped[0][0, 0, 0] and swapped[1][3, 3, 1]
-
-
 def test_foreground_mask():
     vol = np.zeros((20, 20, 2))
     vol[5:15, 5:15] = 100.0

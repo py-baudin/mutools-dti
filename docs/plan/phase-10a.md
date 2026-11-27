@@ -279,3 +279,21 @@ float32 in LPCA (changes outputs for ~10 s).
   fatty voxels hold the opposite swap (fat as water), not detected. To validate: look at fatty voxels (maps /
   overview figure), decide whether to keep the change or adjust it. Candidate reference: `p10a-B6`
   (not adopted until validated).
+  **Review (user, 2026-11-27): swap rule dropped, weights kept.** Slice with the largest weighted-mean change
+  (`DATA_ROOT\parity\b6_slice.py OLD NEW OUT.png [--ffmax=0.2]`): tm100 idir01 slice 7, all the change in fat
+  (subcutaneous ring, region by the bones), +200 to +700 where the true water is ~0: the zero-water pair was
+  likely right and the remaining pairs held fat as water (opposite swap). Within b0 FF < 0.2 the largest change
+  was a smooth band (+100 to +250) along the muscle/fat edge, from the weights (smoothing σ 3 mm), with few
+  swapped voxels. Implementation: `swapped_pairs`, cause `swapped` and its test removed; code 8 unused (later
+  codes unchanged). pytest 90 passed. Chain `p10a-B6b` vs `p10a-E6`: upstream targets identical except
+  `labels_invalid.txt`; dataset 2 identical. Within FF < 0.2 the largest change is now ±100–200 on a few
+  muscle-edge voxels (tm100 idir01 slice 1).
+
+  | protocol | FA E6 → B6b | MD | RD |
+  |---|---|---|---|
+  | tm100 | 0.26400 → 0.26690 | 1.4357 → 1.4362 | 1.2313 → 1.2314 |
+  | tm200 | 0.28403 → 0.28344 | 1.3516 → 1.3519 | 1.1375 → 1.1388 |
+  | tm300 | 0.30330 → 0.30236 | 1.3052 → 1.3059 | 1.0814 → 1.0829 |
+  | tm400 | 0.31662 → 0.31578 | 1.2562 → 1.2572 | 1.0276 → 1.0287 |
+
+  Adopted (user, 2026-11-27); new reference: `p10a-B6b`.

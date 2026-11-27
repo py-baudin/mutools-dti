@@ -71,9 +71,8 @@ the rewrite reaches parity.
   `dti-tensor` before `dti-rpbm` on older outputs.
 - DOFS pair averaging (phase 10a, B6): weights (S_p / max_q S_q)^4 from the pair water maps smoothed over
   their valid voxels (σ 3 mm), max over the valid pairs (was: the ratio to a per-voxel 99th percentile over
-  the pairs, NaN where one pair was invalid, then smoothed); new cause `swapped` (code 8, replaces
-  `weights`): a pair with 0 water while another valid pair has water is left out (never the last valid
-  pair). The weighted mean is defined wherever one pair is valid.
+  the pairs, NaN where one pair was invalid, then smoothed). The weighted mean is defined wherever one pair
+  is valid; cause `weights` (code 8) removed, code 8 now unused (later codes unchanged).
 
 ### Fixed (phase 8)
 - Voxels left in the tensor mask but not fitted (a non-positive direction) were written with FA 1, MD 0 and

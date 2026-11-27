@@ -23,7 +23,7 @@ class Cause(enum.IntEnum):
     BACKGROUND_DOFS = 5  # DOFS b0: foreground mask of the b0 fat/water separation
     NO_DUALECHO = 6  # DOFS: no dual-echo water value for the echo pair
     CLIPPED = 7  # DOFS: water or fat value above the clipping limit
-    SWAPPED = 8  # DOFS: water/fat swap in the echo pair (0 water, another pair has water; pair maps only)
+    # 8: unused (was `weights`, then `swapped`, both dropped in phase 10a B6); later codes kept
     BAD_SIGNAL = 9  # tensor: signal negative, zero or non-finite in some image, no other cause
     BELOW_OTSU = 10  # tensor: b-min signal below the Otsu threshold (`--mask otsu`)
     NOT_CONVERGED = 11  # tensor: fit not converged (E6)
@@ -43,7 +43,6 @@ COLORS = {
     Cause.BACKGROUND_DOFS: (160, 160, 160),
     Cause.NO_DUALECHO: (0, 128, 255),
     Cause.CLIPPED: (255, 0, 255),
-    Cause.SWAPPED: (128, 0, 255),
     Cause.BAD_SIGNAL: (0, 200, 200),
     Cause.BELOW_OTSU: (120, 120, 0),
     Cause.NOT_CONVERGED: (255, 140, 140),

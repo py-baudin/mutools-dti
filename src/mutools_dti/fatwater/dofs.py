@@ -149,16 +149,6 @@ def dofs(echo_times, volumes, resb0, bvalue, pairs, B0=3, adc_water=1.5e-3, adc_
     return wmap, fmap
 
 
-def swapped_pairs(wmaps, invalid):
-    """water/fat swaps: a pair whose water is 0 while another valid pair has water > 0 (the dual-echo
-    separation gave all the signal to fat). Never the last valid pair; where every valid pair has 0 water,
-    nothing is flagged. Returns one bool mask per pair."""
-    wmaps = np.array([np.where(np.asarray(bad, dtype=bool), np.nan, wmap) for wmap, bad in zip(wmaps, invalid)])
-    with np.errstate(invalid="ignore"):
-        positive = np.any(wmaps > 0, axis=0)
-        return [(wmap == 0) & positive for wmap in wmaps]
-
-
 def smooth_valid(arr, valid, sigma):
     """Gaussian smoothing over the `valid` voxels only (normalized convolution); NaN where no valid voxel
     is in reach"""
