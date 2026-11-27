@@ -122,7 +122,7 @@ def dti_regmaskSNR(input):
     "input", ["dti_registered", "dti_denoised", "dti_parsed"], handler=default_handler, default="dti_registered"
 )
 @ma.output("dti_dofs", handler=default_handler)
-@ma.parameter("method", ma.Choice(["fwqpbo"]), default="fwqpbo", help="b0 fat/water separation method")
+@ma.parameter("method", ma.Choice(["fwqpbo", "ideal"]), default="fwqpbo", help="b0 fat/water separation method")
 def dti_dofs(input, method):
     """Dixon olefinic fat suppression"""
     from .. import pipeline

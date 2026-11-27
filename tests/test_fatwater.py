@@ -129,3 +129,61 @@ def test_fwqpbo_adapter_model():
     _, mfm = fwqpbo.import_fwqpbo()
     ref = fwqpbo.mutools_fat_model(fatmodel.FatOlefinic(), mfm)
     assert np.allclose(ref([1.0, 2.0], B0=B0), fatmodel.FatOlefinic()([1.0, 2.0], B0=B0))
+
+
+def phantom(seed=0, noise=1.0):
+    """multi-echo phantom: smooth B0, ff from 0 to 1 (incl. a pure-fat disc), two R2* values"""
+    rng = np.random.default_rng(seed)
+    times = np.array([1.11, 3.33, 5.55, 7.76, 9.98, 12.19])
+    shape = (40, 40, 4)
+    x, y, z = np.meshgrid(*[np.linspace(-1, 1, n) for n in shape], indexing="ij")
+    b0 = 0.35 * x + 0.25 * y**2 - 0.1 + 0.05 * z  # rad/ms
+    r2 = 0.03 + 0.02 * (y > 0)  # 1/ms
+    ff = np.clip(0.5 * (x + 1) * (y < 0.3), 0, 1)
+    ff[(x**2 + (y - 0.6) ** 2) < 0.1] = 1.0
+    mask = (x**2 + y**2) < 0.95
+    c = fatmodel.FatOlefinic()(times, B0=B0)
+    images = [
+        100 * np.exp((1j * b0 - r2) * t + 0.7j) * ((1 - ff) + ff * ci)
+        + noise * (rng.normal(size=shape) + 1j * rng.normal(size=shape))
+        for t, ci in zip(times, c)
+    ]
+    return times, images, mask, {"b0": b0, "r2": r2 * 1e3, "ff": ff}
+
+
+def run_ideal(times, images, mask):
+    from mutools_dti.fatwater import ideal
+
+    return ideal.reconstruct(
+        times, images, mask=mask, fat_model=fatmodel.FatOlefinic(), field_strength=B0, pixel_spacing=(2, 2, 9)
+    )
+
+
+def test_ideal_phantom():
+    times, images, mask, truth = phantom()
+    res = run_ideal(times, images, mask)
+    ff = res["fmap"] / np.maximum(res["wmap"] + res["fmap"], 1e-8)
+    assert np.percentile(np.abs(ff - truth["ff"])[mask], 99) < 0.05  # no swap
+    assert np.percentile(np.abs(res["b0map"] - truth["b0"])[mask], 95) < 0.02
+    assert np.percentile(np.abs(res["r2star"] - truth["r2"])[mask], 95) < 10
+    assert np.median(res["resids"][mask]) < 0.05
+    assert np.all(res["wmap"][~mask] == 0)
+
+
+def test_ideal_missing_echoes():
+    times, images, mask, truth = phantom(noise=0.1)
+    images = [np.array(im) for im in images]
+    images[2][:20] = np.nan  # one echo missing in half the volume
+    images[4][::3] = np.nan
+    res = run_ideal(times, images, mask)
+    ff = res["fmap"] / np.maximum(res["wmap"] + res["fmap"], 1e-8)
+    assert np.all(np.isfinite(ff[mask]))
+    assert np.percentile(np.abs(ff - truth["ff"])[mask], 99) < 0.05
+
+
+def test_ideal_uniform_echoes():
+    from mutools_dti.fatwater import ideal
+
+    assert np.isclose(ideal.echo_spacing(np.array([1.11, 3.33, 5.55, 7.76])), 2.2167, atol=1e-3)
+    with pytest.raises(ValueError):
+        ideal.echo_spacing(np.array([1.0, 2.0, 4.0]))
