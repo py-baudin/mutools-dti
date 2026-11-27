@@ -64,4 +64,24 @@ R2\*, noise) — no swap, B0/R2\*/ff recovered; uniform echo-time check.
   (5.7 % of voxels > 0.2, mostly slice z=7 where fwqpbo has a broad ff ≈ 0.3 region); B0 Δ median −0.0006
   rad/ms (p5/p95 −0.12/0.08); R2\* Δ median −0.8 1/s; NRMSE median 0.263 (fwqpbo 0.252, p95 0.54 vs 0.65);
   12 s vs 24–32 s. NRMSE > 0.2 in most voxels for both methods (whole slices 0, 6, 7): data/model, not
-  method. Next: downstream (DOFS + tensor, FA/MD/RD) with `--method ideal`.
+  method.
+- 2026-11-27: phase errors (user: 20 % residual in water-only voxels is too large). Echo times 1.11, 3.33,
+  5.55, 7.76, 9.98, 12.19 ms (row field `echo_time`). In water-only muscle voxels the magnitudes fit a mono-
+  exponential to NRMSE 1.7 %, but each echo carries its own smooth phase error (not a linear ramp; echo 3
+  ≈ −0.4 rad on average, up to −1 rad), already in `dti_parsed` (identical after denoise and registration):
+  no single-B0 complex model fits it (fwqpbo neither). Decision (user): water, fat and R2\* from magnitude
+  fits, as fwsifs' stage 1; the complex stages only choose the side (water- or fat-dominant) and give B0.
+  - the candidate fixed-point scheme converges slowly (3913 voxels unconverged after 100 iterations,
+    looser tolerances change ff by up to 0.24 at p99) → kept short (20 iterations, initialization), then a
+    per-voxel Levenberg-Marquardt magnitude fit of (w, f, R2\*) (w, f >= 0), 30 iterations (vs 100: ff
+    p99 0.0008), side enforced (w = f if it crossed);
+  - dataset 1: NRMSE median 0.040 (water-only 0.015, p95 0.054; was 0.26); ff median 0.022 (complex 0.10,
+    fwqpbo 0.13): muscle ff ≈ 0 and uniform over slices (the slice-dependent ff of the complex fits, e.g.
+    z=7, was phase error taken as fat); residual 0.1–0.2 left at the subcutaneous fat and its edges;
+    R2\* median 36 1/s; 15 s. Phantom unchanged (no swap).
+  Downstream (`DATA_ROOT\p10b-ideal`: `p10a-B6b` parse/denoise/register outputs copied, then `dti-dofs
+  --method ideal`, `dti-tensor`; `dti-roi` not run: no label file in that folder), muscle ROI of
+  `work\<ID>\roi_dti` (`DATA_ROOT\parity\p10b_downstream.py p10a-B6b p10b-ideal`): b0 ff in muscles
+  median 0.047 → 0.003 (p95 0.27 → 0.07); valid tensor voxels +15 to +49 per protocol (of ~10 000);
+  FA median Δ 0.0000 (p5/p95 ±0.006), per-muscle median ΔFA within ±0.0006, MD/RD Δ ≤ 1e-4 µm²/ms: the
+  tensor maps barely depend on the b0 method. New reference candidate `p10b-ideal`.

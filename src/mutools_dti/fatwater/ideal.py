@@ -7,16 +7,22 @@ Signal model (per voxel), times in ms:
 with c the fat model (phase relative to water), w, f real (phase-constrained least squares, PCLS: one
 common phase phi0), b0 in rad/ms, r2 (R2*) in 1/ms, one decay for water and fat.
 
-Three stages:
+Water, fat and R2* come from magnitude fits; the phase only chooses between the water- and the
+fat-dominant solution (and gives B0): the echoes of the AIM data carry per-echo phase errors (smooth,
+up to ~1 rad, phase 10b) that no single-B0 complex model fits.
 
-1. candidates: per voxel, a water-dominant and a fat-dominant guess, each refined by a few magnitude
-   fits (R2*, w, f) and turned into a B0 phasor (consecutive-echo phase differences once the
-   candidate's chemical-shift phase is removed);
+Stages:
+
+1. candidates: per voxel, a water-dominant and a fat-dominant guess, each refined by magnitude fits
+   (R2*, w, f) until convergence, and turned into a B0 phasor (consecutive-echo phase differences once
+   the candidate's chemical-shift phase is removed);
 2. selection: each voxel takes the candidate closest to a confidence-weighted local mean of the
    selected phasors, repeated with a shrinking filter (local water/fat swaps);
 3. fit: variable projection (PCLS gives w, f, phi0 for given b0, r2) with IDEAL-style linearized
    (Levenberg-Marquardt) updates of b0 and r2, and a penalty pulling b0 towards its local mean; done
-   for the selection and for its flip, the lower total cost is kept per connected region (global swap).
+   for the selection and for its flip, the lower total cost is kept per connected region (global swap);
+4. output: per voxel, the candidate on the water- or fat-dominant side of stage 3, refined by a
+   Levenberg-Marquardt magnitude fit of (w, f, R2*) kept on that side.
 
 B0 is not unwrapped: it is returned in (-pi/dTE, pi/dTE] (with uniform echo spacing and a free phi0,
 b0 and b0 + 2 pi/dTE give the same water and fat).
@@ -38,7 +44,9 @@ def reconstruct(
     fat_model,
     field_strength,
     pixel_spacing,
-    n_candidate_iter=10,
+    max_candidate_iter=20,
+    candidate_tol=1e-4,
+    n_magnitude_iter=30,
     selection_radius=20.0,
     max_selection_iter=100,
     min_moving=10,
@@ -53,9 +61,10 @@ def reconstruct(
     fat_model: FatModel (called with `B0=field_strength`); field_strength (T); pixel_spacing (mm).
     selection_radius, b0_radius: filter radii (mm) of the selection stage and of the B0 penalty;
     mu_b0: weight of the B0 penalty (residuals are normalized by the median signal norm);
-    r2_max: (1/s).
+    r2_max: (1/s); max_candidate_iter, candidate_tol: candidate stage (initialization only);
+    n_magnitude_iter: final magnitude fit (Levenberg-Marquardt).
     Returns a dict of arrays: wmap, fmap (magnitudes at t=0), b0map (rad/ms), r2star (1/s),
-    resids (|pred - obs| / |obs|); 0 outside the mask.
+    resids (magnitude fit: ||pred| - |obs|| / |obs|); 0 outside the mask.
     """
     times = np.asarray(echo_times, dtype=float)
     dte = echo_spacing(times)
@@ -75,12 +84,11 @@ def reconstruct(
     A = np.stack([np.ones_like(fat), fat], axis=-1)  # (echoes, [water, fat])
 
     # 1. candidates
-    phasors, r2s, resids = [], [], []
-    for init in ([0.8, 0.2], [0.2, 0.8]):
-        phasor, r2, resid = candidate(times, obs, valid, A, init, n_candidate_iter, r2_max * 1e-3)
-        phasors.append(phasor)
-        r2s.append(r2)
-        resids.append(resid)
+    cands = [
+        candidate(times, obs, valid, A, init, max_candidate_iter, candidate_tol, r2_max * 1e-3)
+        for init in ([0.8, 0.2], [0.2, 0.8])
+    ]
+    wfs, r2s, resids, phasors = (list(x) for x in zip(*cands))
     conf = np.where(fitted, np.clip(1 - np.minimum(*resids) / np.maximum(norm, 1e-30), 0, 1) * norm, 0)
 
     # 2. selection (started from candidate 0: with a single-peak fat model the magnitude residuals of the
@@ -105,11 +113,17 @@ def reconstruct(
     cost = [np.bincount(regions, weights=res[-1], minlength=nregion + 1) for res in results]
     flip = (cost[1] < cost[0])[regions]
     LOGGER.debug("fit: costs %.4g (selection) %.4g (flip)", cost[0].sum(), cost[1].sum())
-    b0, r2, wf, resid = (np.where(flip.reshape((-1,) + (1,) * (a.ndim - 1)), a1, a) for a, a1 in
-                         zip(results[0][:4], results[1][:4]))
-
+    b0 = np.where(flip, results[1][0], results[0][0])
+    wf_complex = np.where(flip[:, None], results[1][2], results[0][2])
     b0 = np.angle(np.exp(1j * b0 * dte)) / dte
-    resid = np.linalg.norm(resid, axis=-1) / np.maximum(norm, 1e-30)
+
+    # 4. magnitude fit on the side (water- or fat-dominant) of the complex fit
+    water_side = np.abs(wf_complex[:, 0]) >= np.abs(wf_complex[:, 1])
+    wf, r2, _ = pick_side(wfs, r2s, resids, water_side)
+    wf, r2 = magnitude_fit(times, np.abs(obs), valid, A, wf, r2, n_magnitude_iter, r2_max * 1e-3)
+    wrong = (wf[:, 0] >= wf[:, 1]) != water_side
+    wf[wrong] = wf[wrong].mean(axis=1, keepdims=True)  # closest point on the chosen side
+    resid = magnitude_residual(times, np.abs(obs), valid, A, wf, r2) / np.maximum(norm, 1e-30)
     wf[~fitted] = 0
     resid[~fitted] = 0
     return {
@@ -133,30 +147,58 @@ def echo_spacing(times, rtol=0.02):
 # 1. candidates
 
 
-def candidate(times, obs, valid, A, init, niter, r2_max):
-    """B0 phasor, R2* (1/ms) and magnitude residual of one initial water/fat guess
+def candidate(times, obs, valid, A, init, maxiter, tol, r2_max):
+    """magnitude fit from one initial water/fat guess: (w, f), R2* (1/ms), magnitude residual, B0 phasor
 
     Each iteration: phase of the current model, R2* update (damped Gauss-Newton on the magnitudes),
-    then non-negative water/fat from the decay-corrected magnitudes with the model phase.
+    then non-negative water/fat from the decay-corrected magnitudes with the model phase; per voxel,
+    until the normalized residual changes by less than `tol` (at most `maxiter` iterations).
     """
     mag = np.abs(obs)
-    wf = np.broadcast_to(np.asarray(init, dtype=float), (len(obs), 2))
+    norm = np.maximum(np.linalg.norm(mag, axis=-1), 1e-30)
+
+    def residual(wf, r2, idx):
+        pred = np.abs(wf @ A.T) * np.exp(-r2[:, None] * times)
+        return np.linalg.norm(valid[idx] * (pred - mag[idx]), axis=-1)
+
+    wf = np.tile(np.asarray(init, dtype=float), (len(obs), 1))
     r2 = np.zeros(len(obs))
-    for i in range(niter):
-        model = wf @ A.T
+    resid = residual(wf, r2, slice(None))
+    active = np.arange(len(obs))  # voxels not converged yet
+    for i in range(maxiter):
+        m, v, w_, r = mag[active], valid[active], wf[active], r2[active]
+        model = w_ @ A.T
         if i > 0:
-            pred = np.abs(model) * np.exp(-r2[:, None] * times)
-            denom = np.maximum(np.sum(valid * (times * pred) ** 2, axis=-1), 1e-30)
-            step = np.sum(valid * times * pred * (pred - mag), axis=-1) / denom
-            r2 = np.clip(r2 + 0.3 * step, 0, r2_max)
-        corrected = mag * np.exp(1j * np.angle(model) + r2[:, None] * times)
-        wf = nnls2(A, corrected, valid)
-    model = wf @ A.T
-    resid = np.linalg.norm(valid * (np.abs(model) * np.exp(-r2[:, None] * times) - mag), axis=-1)
+            pred = np.abs(model) * np.exp(-r[:, None] * times)
+            denom = np.maximum(np.sum(v * (times * pred) ** 2, axis=-1), 1e-30)
+            step = np.sum(v * times * pred * (pred - m), axis=-1) / denom
+            r = np.clip(r + 0.3 * step, 0, r2_max)
+        w_ = nnls2(A, m * np.exp(1j * np.angle(model) + r[:, None] * times), v)
+        new = residual(w_, r, active)
+        wf[active], r2[active] = w_, r
+        converged = np.abs(new - resid[active]) / norm[active] < tol
+        resid[active] = new
+        if i > 0:
+            active = active[~converged]
+        if not len(active):
+            break
+    LOGGER.debug("candidate %s: %d iterations, %d voxels not converged", init, i + 1, len(active))
     # phase evolution between consecutive echoes, chemical-shift phase removed
-    shift = np.exp(1j * np.angle(model))
+    shift = np.exp(1j * np.angle(wf @ A.T))
     prod = obs[:, 1:] * np.conj(obs[:, :-1]) * shift[:, :-1] * np.conj(shift[:, 1:])  # 0 if one is missing
-    return np.exp(1j * np.angle(np.sum(prod, axis=-1))), r2, resid
+    return wf, r2, resid, np.exp(1j * np.angle(np.sum(prod, axis=-1)))
+
+
+def pick_side(wfs, r2s, resids, water_side):
+    """per voxel, the candidate on the given side (w >= f where `water_side`), the lower residual if both
+    are; if none is, the lower residual with w = f (the closest point on that side)"""
+    match = [(wf[:, 0] >= wf[:, 1]) == water_side for wf in wfs]
+    first = match[0] & (~match[1] | (resids[0] <= resids[1]))
+    first |= ~match[0] & ~match[1] & (resids[0] <= resids[1])
+    wf = np.where(first[:, None], wfs[0], wfs[1])
+    none = ~match[0] & ~match[1]
+    wf[none] = wf[none].mean(axis=1, keepdims=True)
+    return wf, np.where(first, r2s[0], r2s[1]), np.where(first, resids[0], resids[1])
 
 
 def nnls2(A, b, valid):
@@ -171,6 +213,48 @@ def nnls2(A, b, valid):
     x = np.where((x[:, 1] < 0)[:, None], np.stack([only0, 0 * only0], axis=-1), x)
     x = np.where((x[:, 0] < 0)[:, None], np.stack([0 * only1, only1], axis=-1), x)
     return np.clip(x, 0, None)
+
+
+def magnitude_residual(times, mag, valid, A, wf, r2):
+    """norm of the magnitude residual ||w + f c| exp(-r2 t) - |s|| over the valid echoes"""
+    pred = np.abs(wf @ A.T) * np.exp(-r2[:, None] * times)
+    return np.linalg.norm(valid * (pred - mag), axis=-1)
+
+
+def magnitude_fit(times, mag, valid, A, wf, r2, niter, r2_max):
+    """per-voxel Levenberg-Marquardt fit of (w, f, r2) to the magnitudes, w, f >= 0, 0 <= r2 <= r2_max"""
+    params = np.concatenate([wf, r2[:, None]], axis=1)
+    lam = np.full(len(mag), 1e-3)
+
+    def cost(params):
+        return magnitude_residual(times, mag, valid, A, params[:, :2], params[:, 2]) ** 2
+
+    current = cost(params)
+    for i in range(niter):
+        z = params[:, :2] @ A.T  # (n, echoes) complex
+        decay = np.exp(-params[:, 2:] * times)
+        absz = np.maximum(np.abs(z), 1e-12)
+        pred = absz * decay
+        J = np.stack([
+            np.real(np.conj(z) * A[:, 0]) / absz * decay,
+            np.real(np.conj(z) * A[:, 1]) / absz * decay,
+            -times * pred,
+        ], axis=-1) * valid[..., None]
+        r = valid * (mag - pred)
+        JJ = np.einsum("nek,nel->nkl", J, J)
+        Jr = np.einsum("nek,ne->nk", J, r)
+        diag = np.einsum("nkk->nk", JJ)
+        step = np.linalg.solve(JJ + (lam[:, None] * diag + 1e-12)[..., None] * np.eye(3), Jr[..., None])[..., 0]
+        new = params + step
+        new[:, :2] = np.clip(new[:, :2], 0, None)
+        new[:, 2] = np.clip(new[:, 2], 0, r2_max)
+        new_cost = cost(new)
+        better = new_cost < current
+        params = np.where(better[:, None], new, params)
+        current = np.where(better, new_cost, current)
+        lam = np.clip(np.where(better, lam / 3, lam * 5), 1e-7, 1e7)
+    LOGGER.debug("magnitude fit: cost %.4g", current.sum())
+    return params[:, :2], params[:, 2]
 
 
 #
