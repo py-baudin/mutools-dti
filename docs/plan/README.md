@@ -13,7 +13,8 @@ commit; the commit message names the step.
   last adopted reference `p10b-ideal` (`DATA_ROOT`). Next: phase 11 (cleanup and release).
 - Phase 10 done (2026-11-24): registration on by default, rigid per protocol (D26), chosen downstream in the muscle ROI; next phase 10a. Scripts: `DATA_ROOT\parity\compare_registration.py`, `run_phase10.sh`, `compare_downstream.py`.
 - Tag `v2.0.dev1` on 42d3ebe (local, not pushed). `dti-process` moved to phase 11 (CLI refactor).
-- tomio must stay on branch `bruker` (the `mutools-dti` env uses tomio editable).
+- tomio on branch `main` (branch `bruker` merged into it, 2026-11-27; the `mutools-dti` env uses tomio
+  editable).
 
 ## Phase 0 — [Setup and baseline](phase-0.md)
 - Questions to the user: done (2026-11-23), decisions D1–D21 in overview §7

@@ -88,6 +88,8 @@ the rewrite reaches parity.
   origin 0).
 - `dti_rpbm` maps are written with the image geometry (the old code looked up a missing `meta` attribute and
   wrote them without geometry).
+- `dti_fit` FA: 0 instead of NaN for (near-)isotropic tensors, where rounding made `1 - I2/I4` slightly
+  negative.
 
 ### Removed
 - `dti-parse --which` (only STE was implemented).

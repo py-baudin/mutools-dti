@@ -205,7 +205,7 @@ def dti_metrics(D, mask, clip_values=True, scale_diff=True):
 
     MD = I1 / 3
     I4[I4 == 0] = 1e-5  # avoid zero division
-    FA = (1 - I2 / I4) ** 0.5
+    FA = np.sqrt(np.clip(1 - I2 / I4, 0, None))  # clip: rounding may give -1e-16 (isotropic tensors)
     e1, e2, e3 = l[:, 0], l[:, 1], l[:, 2]
     Drad = (e2 + e3) / 2
 
